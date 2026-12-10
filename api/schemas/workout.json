@@ -1,0 +1,12 @@
+{
+  "id": "string",
+  "planId": "string",
+  "title": "string",
+  "durationMinutes": 20,
+  "steps": [
+    {
+      "type": "walk | run | recover",
+      "durationMinutes": 5
+    }
+  ]
+}

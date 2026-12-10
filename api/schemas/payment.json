@@ -1,0 +1,11 @@
+{
+  "orderId": "string",
+  "userId": "string",
+  "provider": "razorpay | mock",
+  "method": "upi | card | netbanking",
+  "amountInr": 149,
+  "currency": "INR",
+  "planTier": "monthly_pro",
+  "status": "created | paid | failed | bypassed",
+  "upiIntentUrl": "string | null"
+}

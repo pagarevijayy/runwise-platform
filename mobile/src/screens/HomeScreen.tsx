@@ -1,0 +1,217 @@
+import React from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import type { TrainingPlan, Workout } from '../../../api/src/types.ts'
+import { colors, radius, spacing, typography } from '../theme/tokens'
+
+interface Props {
+  mode: 'today' | 'plan'
+  plan: TrainingPlan
+  nextWorkout: Workout | null
+  completedIds: Set<string>
+  appleWatch: boolean
+  onStartWorkout: (workout: Workout) => void
+}
+
+export function HomeScreen({
+  mode,
+  plan,
+  nextWorkout,
+  completedIds,
+  appleWatch,
+  onStartWorkout,
+}: Props) {
+  const completedCount = completedIds.size
+
+  if (mode === 'plan') {
+    const weeks = Array.from({ length: plan.weeksTotal }, (_, idx) => idx + 1)
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <Text style={styles.eyebrow}>8-WEEK 5K PLAN</Text>
+        <Text style={styles.title}>Your plan</Text>
+        <Text style={styles.subtitle}>
+          {completedCount} of {plan.workouts.length} workouts completed
+        </Text>
+
+        <View style={styles.stack}>
+          {weeks.map((weekNum) => {
+            const weekWorkouts = plan.workouts.filter((w) => w.weekNumber === weekNum)
+            const weekDone = weekWorkouts.filter((w) => completedIds.has(w.id)).length
+            return (
+              <View key={weekNum} style={styles.weekCard}>
+                <View style={styles.weekHeader}>
+                  <Text style={styles.weekTitle}>Week {weekNum}</Text>
+                  <Text style={styles.weekMeta}>{weekDone} / 3 done</Text>
+                </View>
+                {weekWorkouts.map((w) => {
+                  const done = completedIds.has(w.id)
+                  return (
+                    <Pressable
+                      key={w.id}
+                      style={styles.planRow}
+                      onPress={() => onStartWorkout(w)}
+                    >
+                      <View>
+                        <Text style={styles.planWorkoutTitle}>{w.title}</Text>
+                        <Text style={styles.planWorkoutMeta}>
+                          {w.durationMinutes} min · {w.steps.length} steps
+                        </Text>
+                      </View>
+                      <Text style={[styles.badge, done && styles.badgeDone]}>
+                        {done ? 'Done' : 'Start'}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            )
+          })}
+        </View>
+      </ScrollView>
+    )
+  }
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <Text style={styles.eyebrow}>YOUR PLAN</Text>
+      <Text style={styles.title}>Today’s run</Text>
+
+      {nextWorkout ? (
+        <View style={styles.heroCard}>
+          <View style={styles.heroTop}>
+            <Text style={styles.heroTag}>WEEK {nextWorkout.weekNumber} · WORKOUT {nextWorkout.workoutNumber}</Text>
+            <Text style={styles.heroDuration}>{nextWorkout.durationMinutes} min</Text>
+          </View>
+          <Text style={styles.heroWorkoutTitle}>{nextWorkout.title}</Text>
+          <Text style={styles.heroSubtitle}>
+            Follow the audio and step cues. No guessing.
+          </Text>
+
+          <View style={styles.stepPreview}>
+            {nextWorkout.steps.slice(0, 4).map((step, i) => (
+              <View key={step.id} style={styles.stepRow}>
+                <Text style={styles.stepIndex}>{i + 1}</Text>
+                <Text style={styles.stepLabel}>
+                  {step.label} — {step.durationMinutes} min
+                </Text>
+              </View>
+            ))}
+            {nextWorkout.steps.length > 4 && (
+              <Text style={styles.moreSteps}>
+                + {nextWorkout.steps.length - 4} more steps
+              </Text>
+            )}
+          </View>
+
+          <Pressable style={styles.cta} onPress={() => onStartWorkout(nextWorkout)}>
+            <Text style={styles.ctaText}>Start workout</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.heroCard}>
+          <Text style={styles.heroWorkoutTitle}>5K Completed</Text>
+          <Text style={styles.heroSubtitle}>
+            You finished every workout in your 8-week plan.
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.progressBox}>
+        <View style={styles.weekHeader}>
+          <Text style={styles.weekTitle}>Week {plan.currentWeek} of {plan.weeksTotal}</Text>
+          <Text style={styles.weekMeta}>{completedCount} runs completed</Text>
+        </View>
+        <Text style={styles.coachNote}>
+          {appleWatch
+            ? 'Your plan on your phone. Your coach on your wrist.'
+            : 'Phone audio and vibration cues guide every walk and run step.'}
+        </Text>
+      </View>
+    </ScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  eyebrow: { ...typography.caption, color: colors.textMuted, letterSpacing: 1 },
+  title: { ...typography.h1, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.md },
+  subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.md },
+  heroCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.large,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  heroTag: { ...typography.caption, color: colors.textMuted },
+  heroDuration: { ...typography.caption, fontWeight: '700', color: colors.success },
+  heroWorkoutTitle: { ...typography.h2, color: colors.textPrimary, marginTop: spacing.xs },
+  heroSubtitle: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs },
+  stepPreview: { marginTop: spacing.md, gap: spacing.xs },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stepIndex: {
+    ...typography.caption,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    textAlign: 'center',
+    lineHeight: 22,
+    backgroundColor: colors.background,
+    color: colors.textPrimary,
+  },
+  stepLabel: { ...typography.caption, color: colors.textPrimary },
+  moreSteps: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
+  cta: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.accent,
+    borderRadius: radius.large,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  ctaText: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
+  progressBox: {
+    marginTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  weekHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  weekTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
+  weekMeta: { ...typography.caption, color: colors.textMuted },
+  coachNote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
+  stack: { gap: spacing.md },
+  weekCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  planRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  planWorkoutTitle: { ...typography.body, fontWeight: '500', color: colors.textPrimary },
+  planWorkoutMeta: { ...typography.caption, color: colors.textMuted },
+  badge: {
+    ...typography.caption,
+    backgroundColor: colors.accent,
+    color: colors.textPrimary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.small,
+    overflow: 'hidden',
+  },
+  badgeDone: {
+    backgroundColor: '#E5F3EC',
+    color: colors.success,
+  },
+})

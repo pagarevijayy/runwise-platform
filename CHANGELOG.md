@@ -1,0 +1,18 @@
+# Changelog
+
+## 2026-09-30
+- Created repo scaffold.
+- Added root docs and directory structure for spec-driven development.
+
+## 2026-10-03
+- Restored missing scaffold files in `projects/runwise`.
+- Added screen specs, API contract files, mobile/watch TODOs, and test READMEs.
+- Synced product messaging and design tokens from the landing repo.
+
+## 2026-12-10
+- Renamed directory to `runwise-platform` and initialized git.
+- Updated `SPEC.md`, `PLAN.md`, `api/SPEC.md`, `api/routes.md`, and `docs/architecture.md` for Expo + SwiftUI watchOS + plug-and-play UPI payments.
+- Built `api/src/` plan generator, workout timer state machine, and plug-and-play UPI payments adapter + Supabase migration & Edge Functions.
+- Scaffolded `mobile/` Expo TypeScript app with Onboarding, Home/Plan, Workout (audio + haptic cues), Progress, and feature-flagged UPI Payments modal.
+- Added SwiftUI `watch/` companion views and `WatchSessionManager`.
+- Added deterministic unit tests in `tests/api/`.

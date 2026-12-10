@@ -1,0 +1,8 @@
+{
+  "id": "string",
+  "userId": "string",
+  "goal": "5K",
+  "status": "active | completed | paused",
+  "currentWeek": 1,
+  "weeksTotal": 8
+}
