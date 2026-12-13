@@ -16,3 +16,5 @@
 - Scaffolded `mobile/` Expo TypeScript app with Onboarding, Home/Plan, Workout (audio + haptic cues), Progress, and feature-flagged UPI Payments modal.
 - Added SwiftUI `watch/` companion views and `WatchSessionManager`.
 - Added deterministic unit tests in `tests/api/`.
+- Added Supabase Auth (`AuthScreen` with sign in, create account, and email OTP), `AsyncStorage` session persistence, cloud profile/plan/progress hydration, and sign-out in `ProgressScreen`.
+- Updated `AuthScreen` to verify new signups via in-app 6-digit OTP (`verifyOtp` with `type: 'signup'`) with resend support and zero browser redirections.

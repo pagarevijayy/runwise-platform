@@ -1,17 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
+import type { Session } from '@supabase/supabase-js'
 import { generateTrainingPlan, getNextWorkout } from '../api/src/planGenerator.ts'
 import { DEFAULT_PAYMENT_FLAGS, isWorkoutPaywalled } from '../api/src/payments.ts'
 import type { PaymentFlags, ProgressEntry, Workout } from '../api/src/types.ts'
 import { getEnvPaymentFlags, resolvePaymentFlags } from './src/lib/paymentsClient'
 import {
-  loadAppState,
-  saveAppState,
+  EMPTY_APP_STATE,
+  loadUserAppState,
+  saveLocalAppState,
+  saveUserOnboardingToRemote,
   syncProgressToRemote,
   type PersistedAppState,
   type UserSetup,
 } from './src/lib/storage'
+import { supabase } from './src/lib/supabase'
+import { AuthScreen } from './src/screens/AuthScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { OnboardingScreen } from './src/screens/OnboardingScreen'
 import { PaymentsModal } from './src/screens/PaymentsModal'
@@ -22,12 +27,10 @@ import { colors, spacing, typography } from './src/theme/tokens'
 type Tab = 'today' | 'plan' | 'progress'
 
 export default function App() {
-  const [loaded, setLoaded] = useState(false)
-  const [appState, setAppState] = useState<PersistedAppState>({
-    setup: null,
-    progress: [],
-    hasActiveEntitlement: false,
-  })
+  const [authChecked, setAuthChecked] = useState(false)
+  const [session, setSession] = useState<Session | null>(null)
+  const [hydrating, setHydrating] = useState(false)
+  const [appState, setAppState] = useState<PersistedAppState>(EMPTY_APP_STATE)
   const [paymentFlags, setPaymentFlags] = useState<PaymentFlags>(() => getEnvPaymentFlags())
   const [tab, setTab] = useState<Tab>('today')
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null)
@@ -35,16 +38,52 @@ export default function App() {
   const [pendingWorkout, setPendingWorkout] = useState<Workout | null>(null)
 
   useEffect(() => {
-    Promise.all([loadAppState(), resolvePaymentFlags()]).then(([saved, flags]) => {
-      setAppState(saved)
-      setPaymentFlags(flags ?? DEFAULT_PAYMENT_FLAGS)
-      setLoaded(true)
+    resolvePaymentFlags().then((flags) => setPaymentFlags(flags ?? DEFAULT_PAYMENT_FLAGS))
+
+    if (!supabase) {
+      setAuthChecked(true)
+      return
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session ?? null)
+      setAuthChecked(true)
     })
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession)
+      if (!nextSession) {
+        setAppState(EMPTY_APP_STATE)
+        setActiveWorkout(null)
+        setTab('today')
+      }
+    })
+
+    return () => {
+      sub.subscription.unsubscribe()
+    }
   }, [])
+
+  useEffect(() => {
+    const userId = session?.user?.id
+    if (!userId) return
+
+    setHydrating(true)
+    Promise.all([loadUserAppState(userId), resolvePaymentFlags()])
+      .then(([saved, flags]) => {
+        setAppState(saved)
+        setPaymentFlags(flags ?? DEFAULT_PAYMENT_FLAGS)
+      })
+      .finally(() => setHydrating(false))
+  }, [session?.user?.id])
 
   const plan = useMemo(() => {
     if (!appState.setup) return null
-    return generateTrainingPlan(appState.setup.userId, appState.setup.runningLevel)
+    return generateTrainingPlan(
+      appState.setup.userId,
+      appState.setup.runningLevel,
+      `plan-${appState.setup.userId.slice(0, 8)}`
+    )
   }, [appState.setup])
 
   const completedIds = useMemo(
@@ -58,12 +97,14 @@ export default function App() {
   )
 
   async function persist(nextState: PersistedAppState) {
+    const userId = session?.user?.id ?? 'local'
     setAppState(nextState)
-    await saveAppState(nextState)
+    await saveLocalAppState(userId, nextState)
   }
 
   async function handleOnboardingComplete(setup: UserSetup) {
     await persist({ ...appState, setup })
+    saveUserOnboardingToRemote(setup).catch(() => {})
   }
 
   function handleStartWorkout(workout: Workout) {
@@ -84,7 +125,7 @@ export default function App() {
   async function handleWorkoutCompleted(workout: Workout) {
     const entry: ProgressEntry = {
       id: `prog_${Date.now()}`,
-      userId: appState.setup?.userId ?? 'local',
+      userId: session?.user?.id ?? appState.setup?.userId ?? 'local',
       completedAt: new Date().toISOString(),
       workoutId: workout.id,
       workoutTitle: workout.title,
@@ -110,13 +151,47 @@ export default function App() {
     }
   }
 
-  if (!loaded) return null
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
+    setSession(null)
+    setAppState(EMPTY_APP_STATE)
+  }
+
+  if (!authChecked || hydrating) {
+    return (
+      <SafeAreaView style={styles.loadingRoot}>
+        <StatusBar style="dark" />
+        <ActivityIndicator size="large" color={colors.textPrimary} />
+      </SafeAreaView>
+    )
+  }
+
+  if (supabase && !session) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <StatusBar style="dark" />
+        <AuthScreen />
+      </SafeAreaView>
+    )
+  }
+
+  const activeUser = session?.user
+  const activeUserId = activeUser?.id ?? 'local'
+  const activeUserName =
+    typeof activeUser?.user_metadata?.name === 'string' ? activeUser.user_metadata.name : undefined
 
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="dark" />
       {!appState.setup || !plan ? (
-        <OnboardingScreen onComplete={handleOnboardingComplete} />
+        <OnboardingScreen
+          userId={activeUserId}
+          email={activeUser?.email ?? undefined}
+          name={activeUserName}
+          onComplete={handleOnboardingComplete}
+        />
       ) : activeWorkout ? (
         <WorkoutScreen
           workout={activeWorkout}
@@ -131,6 +206,8 @@ export default function App() {
                 entries={appState.progress}
                 hasEntitlement={appState.hasActiveEntitlement}
                 paymentsEnabled={paymentFlags.enabled}
+                userEmail={activeUser?.email ?? appState.setup.email}
+                onSignOut={handleSignOut}
               />
             ) : (
               <HomeScreen
@@ -169,7 +246,7 @@ export default function App() {
 
           <PaymentsModal
             visible={paywallVisible}
-            userId={appState.setup.userId}
+            userId={activeUserId}
             flags={paymentFlags}
             onUnlocked={handleUnlocked}
             onClose={() => {
@@ -185,6 +262,12 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  loadingRoot: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   shell: { flex: 1 },
   main: { flex: 1 },
   tabbar: {

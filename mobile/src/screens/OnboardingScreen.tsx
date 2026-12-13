@@ -17,17 +17,22 @@ const GOALS: Array<{ value: GoalOption; label: string }> = [
 ]
 
 interface Props {
+  userId: string
+  email?: string
+  name?: string
   onComplete: (setup: UserSetup) => void
 }
 
-export function OnboardingScreen({ onComplete }: Props) {
+export function OnboardingScreen({ userId, email, name, onComplete }: Props) {
   const [runningLevel, setRunningLevel] = useState<RunningLevel>('cant_run')
   const [goal, setGoal] = useState<GoalOption>('first_5k')
   const [appleWatch, setAppleWatch] = useState<boolean>(false)
 
   function handleStart() {
     onComplete({
-      userId: `local_${Date.now()}`,
+      userId,
+      email,
+      name,
       runningLevel,
       goal,
       appleWatch,

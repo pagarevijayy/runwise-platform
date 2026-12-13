@@ -1,5 +1,5 @@
 import React from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ProgressEntry } from '../../../api/src/types.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
@@ -7,9 +7,17 @@ interface Props {
   entries: ProgressEntry[]
   hasEntitlement: boolean
   paymentsEnabled: boolean
+  userEmail?: string
+  onSignOut: () => void
 }
 
-export function ProgressScreen({ entries, hasEntitlement, paymentsEnabled }: Props) {
+export function ProgressScreen({
+  entries,
+  hasEntitlement,
+  paymentsEnabled,
+  userEmail,
+  onSignOut,
+}: Props) {
   const totalMinutes = entries.reduce((sum, item) => sum + item.durationMinutes, 0)
 
   return (
@@ -58,6 +66,13 @@ export function ProgressScreen({ entries, hasEntitlement, paymentsEnabled }: Pro
           ))}
         </View>
       )}
+
+      <View style={styles.accountBox}>
+        {userEmail ? <Text style={styles.accountEmail}>{userEmail}</Text> : null}
+        <Pressable style={styles.signOutBtn} onPress={onSignOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+      </View>
     </ScrollView>
   )
 }
@@ -108,4 +123,21 @@ const styles = StyleSheet.create({
   historyTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   historyDate: { ...typography.caption, color: colors.textMuted },
   historyDuration: { ...typography.caption, fontWeight: '700', color: colors.success },
+  accountBox: {
+    marginTop: spacing.xl,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: spacing.sm,
+  },
+  accountEmail: { ...typography.caption, color: colors.textMuted },
+  signOutBtn: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  signOutText: { ...typography.caption, fontWeight: '600', color: colors.textPrimary },
 })
