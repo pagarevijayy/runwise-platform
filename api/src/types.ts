@@ -35,6 +35,12 @@ export interface TrainingPlan {
   workouts: Workout[]
 }
 
+export type EffortRating = 'easy' | 'just_right' | 'hard'
+
+export type DistanceUnit = 'km' | 'mi'
+
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
 export interface ProgressEntry {
   id: string
   userId: string
@@ -43,6 +49,7 @@ export interface ProgressEntry {
   workoutTitle: string
   durationMinutes: number
   status: 'completed'
+  effort?: EffortRating
 }
 
 export type PaymentProviderName = 'razorpay' | 'mock'

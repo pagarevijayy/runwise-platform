@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import * as Speech from 'expo-speech'
-import type { Workout } from '../../../api/src/types.ts'
+import type { EffortRating, Workout } from '../../../api/src/types.ts'
 import {
   createInitialWorkoutState,
   getCurrentAndNextStep,
@@ -10,14 +10,21 @@ import {
   resumeWorkoutState,
   skipToNextStep,
   startWorkoutState,
-  tickWorkoutState,
+  syncWorkoutToNow,
   type WorkoutTimerState,
 } from '../../../api/src/workoutStateMachine.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
+const EFFORT_OPTIONS: Array<{ value: EffortRating; label: string }> = [
+  { value: 'easy', label: 'Easy' },
+  { value: 'just_right', label: 'Just right' },
+  { value: 'hard', label: 'Hard' },
+]
+
 interface Props {
   workout: Workout
-  onComplete: (workout: Workout) => void
+  defaultVoiceEnabled?: boolean
+  onComplete: (workout: Workout, effort?: EffortRating) => void
   onExit: () => void
 }
 
@@ -27,11 +34,18 @@ function formatClock(totalSeconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-export function WorkoutScreen({ workout, onComplete, onExit }: Props) {
-  const [timerState, setTimerState] = useState<WorkoutTimerState>(() =>
-    startWorkoutState(createInitialWorkoutState(workout))
-  )
-  const [voiceEnabled, setVoiceEnabled] = useState(true)
+export function WorkoutScreen({
+  workout,
+  defaultVoiceEnabled = true,
+  onComplete,
+  onExit,
+}: Props) {
+  const [timerState, setTimerState] = useState<WorkoutTimerState>(() => {
+    const now = Date.now()
+    return startWorkoutState(createInitialWorkoutState(workout, now), now)
+  })
+  const [voiceEnabled, setVoiceEnabled] = useState(defaultVoiceEnabled)
+  const [effort, setEffort] = useState<EffortRating | undefined>('just_right')
 
   const { current, next } = getCurrentAndNextStep(timerState, workout)
 
@@ -54,10 +68,11 @@ export function WorkoutScreen({ workout, onComplete, onExit }: Props) {
 
   useEffect(() => {
     if (timerState.status !== 'running') return
-    const interval = setInterval(() => {
+
+    const syncTick = () => {
       setTimerState((prev) => {
-        const result = tickWorkoutState(prev, workout, 1)
-        if (result.completed) {
+        const result = syncWorkoutToNow(prev, workout, Date.now())
+        if (result.completed && prev.status !== 'completed') {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
           if (voiceEnabled) Speech.speak('Workout complete. Great job.')
         } else if (result.stepChanged) {
@@ -66,22 +81,31 @@ export function WorkoutScreen({ workout, onComplete, onExit }: Props) {
         }
         return result.state
       })
-    }, 1000)
+    }
 
-    return () => clearInterval(interval)
+    const interval = setInterval(syncTick, 500)
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') syncTick()
+    })
+
+    return () => {
+      clearInterval(interval)
+      appStateSub.remove()
+    }
   }, [timerState.status, voiceEnabled, workout])
 
   function handlePauseResume() {
     Haptics.selectionAsync().catch(() => {})
+    const now = Date.now()
     setTimerState((prev) =>
-      prev.status === 'running' ? pauseWorkoutState(prev) : resumeWorkoutState(prev)
+      prev.status === 'running' ? pauseWorkoutState(prev, now) : resumeWorkoutState(prev, now)
     )
   }
 
   function handleNextStep() {
     Haptics.selectionAsync().catch(() => {})
     setTimerState((prev) => {
-      const updated = skipToNextStep(prev, workout)
+      const updated = skipToNextStep(prev, workout, Date.now())
       const stepObj = workout.steps[updated.stepIndex]
       if (updated.status !== 'completed' && stepObj) {
         announceStep(stepObj.label)
@@ -99,7 +123,24 @@ export function WorkoutScreen({ workout, onComplete, onExit }: Props) {
           <Text style={styles.subtitle}>
             You completed {workout.durationMinutes} minutes. Every run counts.
           </Text>
-          <Pressable style={styles.cta} onPress={() => onComplete(workout)}>
+
+          <Text style={styles.effortLabel}>How did that feel?</Text>
+          <View style={styles.effortRow}>
+            {EFFORT_OPTIONS.map((item) => {
+              const active = effort === item.value
+              return (
+                <Pressable
+                  key={item.value}
+                  style={[styles.effortPill, active && styles.effortPillActive]}
+                  onPress={() => setEffort(item.value)}
+                >
+                  <Text style={styles.effortText}>{item.label}</Text>
+                </Pressable>
+              )
+            })}
+          </View>
+
+          <Pressable style={styles.cta} onPress={() => onComplete(workout, effort)}>
             <Text style={styles.ctaText}>Finish</Text>
           </Pressable>
         </View>
@@ -200,7 +241,7 @@ const styles = StyleSheet.create({
   },
   secondaryText: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   completedCard: {
-    marginTop: spacing.xxl,
+    marginTop: spacing.xl,
     backgroundColor: colors.surface,
     borderRadius: radius.large,
     padding: spacing.xl,
@@ -211,4 +252,20 @@ const styles = StyleSheet.create({
   eyebrow: { ...typography.caption, color: colors.success, letterSpacing: 1 },
   title: { ...typography.h1, color: colors.textPrimary },
   subtitle: { ...typography.body, color: colors.textMuted },
+  effortLabel: { ...typography.caption, color: colors.textPrimary, marginTop: spacing.xs },
+  effortRow: { flexDirection: 'row', gap: spacing.xs },
+  effortPill: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderRadius: radius.medium,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+  },
+  effortPillActive: {
+    borderColor: colors.textPrimary,
+    backgroundColor: '#F6FBE0',
+  },
+  effortText: { ...typography.caption, fontWeight: '600', color: colors.textPrimary },
 })

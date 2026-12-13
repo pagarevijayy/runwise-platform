@@ -19,3 +19,4 @@
 - Added Supabase Auth (`AuthScreen` with sign in, create account, and email OTP), `AsyncStorage` session persistence, cloud profile/plan/progress hydration, and sign-out in `ProgressScreen`.
 - Updated `AuthScreen` to verify new signups via in-app OTP (`verifyOtp` with `type: 'signup'`) with resend support, password visibility toggle, and 6–8+ digit code compatibility.
 - Synced `README.md`, `SPEC.md`, `docs/design-tokens.md`, `docs/screens/*.md`, `api/README.md`, `api/routes.md`, `api/schemas/*.json`, and `tests/api/README.md` with current implementation.
+- Sprint 1: Added dedicated `ProfileScreen`, Supabase migration `002_profile_and_effort.sql`, wall-clock/lock-screen-safe workout timer (`syncWorkoutToNow`), and 1-tap post-run effort check-in (`Easy` / `Just right` / `Hard`).

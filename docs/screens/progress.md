@@ -6,8 +6,7 @@ Show the user's completed runs and trend over time.
 ## Layout
 - Summary cards (`Completed runs`, `Minutes moved`)
 - Subscription status banner when `payments` feature flag is enabled
-- Run history list (or empty state)
-- Account footer (`userEmail` and `Sign out` — planned to move into dedicated Profile screen)
+- Run history list with optional effort check-in label (`Easy` / `Just right` / `Hard`) or empty state
 
 ## Copy
 - Title: "Progress"

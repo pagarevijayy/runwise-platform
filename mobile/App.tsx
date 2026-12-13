@@ -4,13 +4,13 @@ import { StatusBar } from 'expo-status-bar'
 import type { Session } from '@supabase/supabase-js'
 import { generateTrainingPlan, getNextWorkout } from '../api/src/planGenerator.ts'
 import { DEFAULT_PAYMENT_FLAGS, isWorkoutPaywalled } from '../api/src/payments.ts'
-import type { PaymentFlags, ProgressEntry, Workout } from '../api/src/types.ts'
+import type { EffortRating, PaymentFlags, ProgressEntry, Workout } from '../api/src/types.ts'
 import { getEnvPaymentFlags, resolvePaymentFlags } from './src/lib/paymentsClient'
 import {
   EMPTY_APP_STATE,
   loadUserAppState,
   saveLocalAppState,
-  saveUserOnboardingToRemote,
+  saveUserProfileToRemote,
   syncProgressToRemote,
   type PersistedAppState,
   type UserSetup,
@@ -20,11 +20,19 @@ import { AuthScreen } from './src/screens/AuthScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { OnboardingScreen } from './src/screens/OnboardingScreen'
 import { PaymentsModal } from './src/screens/PaymentsModal'
+import { ProfileScreen } from './src/screens/ProfileScreen'
 import { ProgressScreen } from './src/screens/ProgressScreen'
 import { WorkoutScreen } from './src/screens/WorkoutScreen'
 import { colors, spacing, typography } from './src/theme/tokens'
 
 type Tab = 'today' | 'plan' | 'progress'
+
+function getInitials(name?: string, email?: string): string {
+  const source = name?.trim() || email?.trim() || 'RW'
+  const parts = source.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  return source.slice(0, 2).toUpperCase()
+}
 
 export default function App() {
   const [authChecked, setAuthChecked] = useState(false)
@@ -35,6 +43,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null)
   const [paywallVisible, setPaywallVisible] = useState(false)
+  const [profileVisible, setProfileVisible] = useState(false)
   const [pendingWorkout, setPendingWorkout] = useState<Workout | null>(null)
 
   useEffect(() => {
@@ -55,6 +64,7 @@ export default function App() {
       if (!nextSession) {
         setAppState(EMPTY_APP_STATE)
         setActiveWorkout(null)
+        setProfileVisible(false)
         setTab('today')
       }
     })
@@ -102,9 +112,9 @@ export default function App() {
     await saveLocalAppState(userId, nextState)
   }
 
-  async function handleOnboardingComplete(setup: UserSetup) {
+  async function handleSaveSetup(setup: UserSetup) {
     await persist({ ...appState, setup })
-    saveUserOnboardingToRemote(setup).catch(() => {})
+    saveUserProfileToRemote(setup).catch(() => {})
   }
 
   function handleStartWorkout(workout: Workout) {
@@ -122,7 +132,7 @@ export default function App() {
     setActiveWorkout(workout)
   }
 
-  async function handleWorkoutCompleted(workout: Workout) {
+  async function handleWorkoutCompleted(workout: Workout, effort?: EffortRating) {
     const entry: ProgressEntry = {
       id: `prog_${Date.now()}`,
       userId: session?.user?.id ?? appState.setup?.userId ?? 'local',
@@ -131,6 +141,7 @@ export default function App() {
       workoutTitle: workout.title,
       durationMinutes: workout.durationMinutes,
       status: 'completed',
+      effort,
     }
     const updated: PersistedAppState = {
       ...appState,
@@ -152,6 +163,7 @@ export default function App() {
   }
 
   async function handleSignOut() {
+    setProfileVisible(false)
     if (supabase) {
       await supabase.auth.signOut()
     }
@@ -190,24 +202,37 @@ export default function App() {
           userId={activeUserId}
           email={activeUser?.email ?? undefined}
           name={activeUserName}
-          onComplete={handleOnboardingComplete}
+          onComplete={handleSaveSetup}
         />
       ) : activeWorkout ? (
         <WorkoutScreen
           workout={activeWorkout}
+          defaultVoiceEnabled={appState.setup.voiceCues}
           onComplete={handleWorkoutCompleted}
           onExit={() => setActiveWorkout(null)}
         />
       ) : (
         <View style={styles.shell}>
+          <View style={styles.topBar}>
+            <Text style={styles.brandWord}>RunWise</Text>
+            <Pressable
+              style={styles.avatarBtn}
+              onPress={() => setProfileVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+            >
+              <Text style={styles.avatarText}>
+                {getInitials(appState.setup.name, activeUser?.email ?? appState.setup.email)}
+              </Text>
+            </Pressable>
+          </View>
+
           <View style={styles.main}>
             {tab === 'progress' ? (
               <ProgressScreen
                 entries={appState.progress}
                 hasEntitlement={appState.hasActiveEntitlement}
                 paymentsEnabled={paymentFlags.enabled}
-                userEmail={activeUser?.email ?? appState.setup.email}
-                onSignOut={handleSignOut}
               />
             ) : (
               <HomeScreen
@@ -244,6 +269,21 @@ export default function App() {
             })}
           </View>
 
+          <ProfileScreen
+            visible={profileVisible}
+            setup={appState.setup}
+            hasEntitlement={appState.hasActiveEntitlement}
+            paymentsEnabled={paymentFlags.enabled}
+            priceInr={paymentFlags.amountInr}
+            onSave={handleSaveSetup}
+            onOpenUpgrade={() => {
+              setProfileVisible(false)
+              setPaywallVisible(true)
+            }}
+            onSignOut={handleSignOut}
+            onClose={() => setProfileVisible(false)}
+          />
+
           <PaymentsModal
             visible={paywallVisible}
             userId={activeUserId}
@@ -269,6 +309,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shell: { flex: 1 },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  brandWord: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
+  avatarBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  avatarText: { ...typography.caption, fontWeight: '700', color: colors.textPrimary },
   main: { flex: 1 },
   tabbar: {
     flexDirection: 'row',

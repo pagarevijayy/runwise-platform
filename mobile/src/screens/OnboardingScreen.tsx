@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { GoalOption, RunningLevel } from '../../../api/src/types.ts'
-import type { UserSetup } from '../lib/storage'
+import { DEFAULT_RUNNER_PREFS, type UserSetup } from '../lib/storage'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
 const LEVELS: Array<{ value: RunningLevel; label: string; hint: string }> = [
@@ -36,6 +36,7 @@ export function OnboardingScreen({ userId, email, name, onComplete }: Props) {
       runningLevel,
       goal,
       appleWatch,
+      ...DEFAULT_RUNNER_PREFS,
     })
   }
 

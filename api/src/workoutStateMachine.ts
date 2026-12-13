@@ -8,9 +8,13 @@ export interface WorkoutTimerState {
   stepIndex: number
   stepRemainingSeconds: number
   totalElapsedSeconds: number
+  lastUpdatedMs?: number
 }
 
-export function createInitialWorkoutState(workout: Workout): WorkoutTimerState {
+export function createInitialWorkoutState(
+  workout: Workout,
+  nowMs?: number
+): WorkoutTimerState {
   const firstDuration = (workout.steps[0]?.durationMinutes ?? 1) * 60
   return {
     workoutId: workout.id,
@@ -18,22 +22,32 @@ export function createInitialWorkoutState(workout: Workout): WorkoutTimerState {
     stepIndex: 0,
     stepRemainingSeconds: firstDuration,
     totalElapsedSeconds: 0,
+    lastUpdatedMs: nowMs,
   }
 }
 
-export function startWorkoutState(state: WorkoutTimerState): WorkoutTimerState {
+export function startWorkoutState(
+  state: WorkoutTimerState,
+  nowMs = Date.now()
+): WorkoutTimerState {
   if (state.status === 'completed') return state
-  return { ...state, status: 'running' }
+  return { ...state, status: 'running', lastUpdatedMs: nowMs }
 }
 
-export function pauseWorkoutState(state: WorkoutTimerState): WorkoutTimerState {
+export function pauseWorkoutState(
+  state: WorkoutTimerState,
+  nowMs = Date.now()
+): WorkoutTimerState {
   if (state.status !== 'running') return state
-  return { ...state, status: 'paused' }
+  return { ...state, status: 'paused', lastUpdatedMs: nowMs }
 }
 
-export function resumeWorkoutState(state: WorkoutTimerState): WorkoutTimerState {
+export function resumeWorkoutState(
+  state: WorkoutTimerState,
+  nowMs = Date.now()
+): WorkoutTimerState {
   if (state.status !== 'paused') return state
-  return { ...state, status: 'running' }
+  return { ...state, status: 'running', lastUpdatedMs: nowMs }
 }
 
 export interface TickResult {
@@ -53,7 +67,7 @@ export function tickWorkoutState(
 
   let stepIndex = state.stepIndex
   let remaining = state.stepRemainingSeconds - seconds
-  let totalElapsedSeconds = state.totalElapsedSeconds + seconds
+  const totalElapsedSeconds = state.totalElapsedSeconds + seconds
   let stepChanged = false
 
   while (remaining <= 0) {
@@ -66,6 +80,7 @@ export function tickWorkoutState(
           stepIndex: workout.steps.length - 1,
           stepRemainingSeconds: 0,
           totalElapsedSeconds,
+          lastUpdatedMs: state.lastUpdatedMs,
         },
         stepChanged: true,
         completed: true,
@@ -83,15 +98,44 @@ export function tickWorkoutState(
       stepIndex,
       stepRemainingSeconds: remaining,
       totalElapsedSeconds,
+      lastUpdatedMs: state.lastUpdatedMs,
     },
     stepChanged,
     completed: false,
   }
 }
 
+/**
+ * Advances workout state based on wall-clock delta so lock-screen / background time
+ * stays accurate to the second.
+ */
+export function syncWorkoutToNow(
+  state: WorkoutTimerState,
+  workout: Workout,
+  nowMs = Date.now()
+): TickResult {
+  if (state.status !== 'running') {
+    return { state, stepChanged: false, completed: state.status === 'completed' }
+  }
+  const anchor = state.lastUpdatedMs ?? nowMs
+  const elapsedSeconds = Math.floor((nowMs - anchor) / 1000)
+  if (elapsedSeconds <= 0) {
+    return { state, stepChanged: false, completed: false }
+  }
+  const result = tickWorkoutState(state, workout, elapsedSeconds)
+  return {
+    ...result,
+    state: {
+      ...result.state,
+      lastUpdatedMs: anchor + elapsedSeconds * 1000,
+    },
+  }
+}
+
 export function skipToNextStep(
   state: WorkoutTimerState,
-  workout: Workout
+  workout: Workout,
+  nowMs = Date.now()
 ): WorkoutTimerState {
   if (state.status === 'completed') return state
   const nextIndex = state.stepIndex + 1
@@ -101,12 +145,14 @@ export function skipToNextStep(
       status: 'completed',
       stepIndex: workout.steps.length - 1,
       stepRemainingSeconds: 0,
+      lastUpdatedMs: nowMs,
     }
   }
   return {
     ...state,
     stepIndex: nextIndex,
     stepRemainingSeconds: workout.steps[nextIndex].durationMinutes * 60,
+    lastUpdatedMs: nowMs,
   }
 }
 

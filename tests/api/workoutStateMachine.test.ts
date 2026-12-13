@@ -8,6 +8,7 @@ import {
   resumeWorkoutState,
   skipToNextStep,
   startWorkoutState,
+  syncWorkoutToNow,
   tickWorkoutState,
 } from '../../api/src/workoutStateMachine.ts'
 
@@ -60,4 +61,33 @@ test('skipToNextStep advances to final step and completes on last skip', () => {
 
   state = skipToNextStep(state, workout)
   assert.equal(state.status, 'completed')
+})
+
+test('syncWorkoutToNow catches up across multiple steps after background/lock screen', () => {
+  const plan = generateTrainingPlan('user-1', 'cant_run')
+  const workout = plan.workouts[0]
+  const t0 = 1_700_000_000_000
+  let state = startWorkoutState(createInitialWorkoutState(workout, t0), t0)
+
+  // Sub-second tick does not advance seconds yet
+  const subSec = syncWorkoutToNow(state, workout, t0 + 400)
+  assert.equal(subSec.state.stepRemainingSeconds, 300)
+  assert.equal(subSec.state.lastUpdatedMs, t0)
+
+  // Screen locked for 7 minutes + 30 seconds (450s): skips 5m Warm-up Walk + 2m Easy Run -> 90s left in Walk
+  const caughtUp = syncWorkoutToNow(subSec.state, workout, t0 + 450_000)
+  assert.equal(caughtUp.stepChanged, true)
+  assert.equal(caughtUp.completed, false)
+  assert.equal(caughtUp.state.stepIndex, 2)
+  assert.equal(caughtUp.state.stepRemainingSeconds, 90)
+  assert.equal(caughtUp.state.totalElapsedSeconds, 450)
+
+  // Paused duration does not advance timer
+  const paused = pauseWorkoutState(caughtUp.state, t0 + 450_000)
+  const afterPauseWait = syncWorkoutToNow(paused, workout, t0 + 900_000)
+  assert.equal(afterPauseWait.state.stepRemainingSeconds, 90)
+
+  const resumed = resumeWorkoutState(afterPauseWait.state, t0 + 900_000)
+  const tenSecLater = syncWorkoutToNow(resumed, workout, t0 + 910_000)
+  assert.equal(tenSecLater.state.stepRemainingSeconds, 80)
 })
