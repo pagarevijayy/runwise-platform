@@ -219,6 +219,8 @@ export function AuthScreen() {
               keyboardType="email-address"
               autoComplete="email"
               editable={!awaitingCode}
+              returnKeyType="next"
+              onSubmitEditing={handleSubmit}
             />
           </View>
 
@@ -235,6 +237,8 @@ export function AuthScreen() {
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  returnKeyType="go"
+                  onSubmitEditing={handleSubmit}
                 />
                 <Pressable
                   style={styles.toggleBtn}
@@ -260,6 +264,8 @@ export function AuthScreen() {
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
+                returnKeyType="go"
+                onSubmitEditing={handleSubmit}
               />
             </View>
           )}

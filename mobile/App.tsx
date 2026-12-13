@@ -52,6 +52,7 @@ export default function App() {
   const [appState, setAppState] = useState<PersistedAppState>(EMPTY_APP_STATE)
   const [paymentFlags, setPaymentFlags] = useState<PaymentFlags>(() => getEnvPaymentFlags())
   const [tab, setTab] = useState<Tab>('today')
+  const [planView, setPlanView] = useState<'list' | 'calendar'>('list')
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null)
   const [paywallVisible, setPaywallVisible] = useState(false)
   const [profileVisible, setProfileVisible] = useState(false)
@@ -84,6 +85,7 @@ export default function App() {
         setDetailWorkout(null)
         setManagingWorkout(null)
         setTab('today')
+        setPlanView('list')
       }
     })
 
@@ -322,10 +324,17 @@ export default function App() {
                 hasEntitlement={appState.hasActiveEntitlement}
                 paymentsEnabled={paymentFlags.enabled}
                 distanceUnit={appState.setup.distanceUnit}
+                onGoToToday={() => setTab('today')}
               />
             ) : (
               <HomeScreen
                 mode={tab}
+                planView={planView}
+                onChangePlanView={setPlanView}
+                onOpenCalendar={() => {
+                  setPlanView('calendar')
+                  setTab('plan')
+                }}
                 plan={plan}
                 nextWorkout={nextWorkout}
                 completedIds={completedIds}

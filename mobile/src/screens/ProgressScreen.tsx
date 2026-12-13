@@ -19,6 +19,7 @@ interface Props {
   hasEntitlement: boolean
   paymentsEnabled: boolean
   distanceUnit?: DistanceUnit
+  onGoToToday?: () => void
 }
 
 export function ProgressScreen({
@@ -26,6 +27,7 @@ export function ProgressScreen({
   hasEntitlement,
   paymentsEnabled,
   distanceUnit = 'km',
+  onGoToToday,
 }: Props) {
   const [selectedEntry, setSelectedEntry] = useState<ProgressEntry | null>(null)
   const totalMinutes = entries.reduce((sum, item) => sum + item.durationMinutes, 0)
@@ -89,6 +91,11 @@ export function ProgressScreen({
           <Text style={styles.emptyBody}>
             Your completed workouts will appear here. You’re making progress one session at a time.
           </Text>
+          {onGoToToday ? (
+            <Pressable style={styles.emptyCta} onPress={onGoToToday}>
+              <Text style={styles.emptyCtaText}>Go to Today’s run</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : (
         <View style={styles.list}>
@@ -209,6 +216,14 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { ...typography.h2, color: colors.textPrimary },
   emptyBody: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs },
+  emptyCta: {
+    marginTop: spacing.md,
+    backgroundColor: colors.accent,
+    borderRadius: radius.large,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+  },
+  emptyCtaText: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
   list: { gap: spacing.sm },
   historyRow: {
     backgroundColor: colors.surface,

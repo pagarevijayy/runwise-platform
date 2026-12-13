@@ -73,6 +73,7 @@ export function ProfileScreen({
     setup.benchmark5kSeconds ? String(Math.round(setup.benchmark5kSeconds / 60)) : ''
   )
   const [targetRaceDate, setTargetRaceDate] = useState<string>(setup.targetRaceDate ?? '')
+  const [validationError, setValidationError] = useState('')
 
   useEffect(() => {
     if (!visible) return
@@ -88,6 +89,7 @@ export function ProfileScreen({
       setup.benchmark5kSeconds ? String(Math.round(setup.benchmark5kSeconds / 60)) : ''
     )
     setTargetRaceDate(setup.targetRaceDate ?? '')
+    setValidationError('')
   }, [visible, setup])
 
   function toggleWeekday(day: WeekdayKey) {
@@ -100,14 +102,27 @@ export function ProfileScreen({
   }
 
   function handleSave() {
-    const parsedMins = Number(benchmark5kMins.trim())
-    const benchmark5kSeconds =
-      Number.isFinite(parsedMins) && parsedMins >= 12 && parsedMins <= 90
-        ? Math.round(parsedMins * 60)
-        : undefined
-    const cleanRaceDate = /^\d{4}-\d{2}-\d{2}$/.test(targetRaceDate.trim())
-      ? targetRaceDate.trim()
-      : undefined
+    setValidationError('')
+    const trimmedMins = benchmark5kMins.trim()
+    let benchmark5kSeconds: number | undefined
+    if (trimmedMins.length > 0) {
+      const parsedMins = Number(trimmedMins)
+      if (!Number.isFinite(parsedMins) || parsedMins < 12 || parsedMins > 90) {
+        setValidationError('Recent 5K time should be between 12 and 90 minutes (or leave blank).')
+        return
+      }
+      benchmark5kSeconds = Math.round(parsedMins * 60)
+    }
+
+    const trimmedRaceDate = targetRaceDate.trim()
+    let cleanRaceDate: string | undefined
+    if (trimmedRaceDate.length > 0) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedRaceDate)) {
+        setValidationError('Target race date must use YYYY-MM-DD format (e.g. 2027-02-15).')
+        return
+      }
+      cleanRaceDate = trimmedRaceDate
+    }
 
     onSave({
       ...setup,
@@ -201,7 +216,9 @@ export function ProfileScreen({
               })}
             </View>
 
-            <Text style={[styles.fieldLabel, styles.topGap]}>Preferred run days</Text>
+            <Text style={[styles.fieldLabel, styles.topGap]}>
+              Preferred run days ({preferredDays.length}/{daysPerWeek} selected)
+            </Text>
             <View style={styles.dayRow}>
               {WEEKDAYS.map((day) => {
                 const active = preferredDays.includes(day.key)
@@ -311,6 +328,8 @@ export function ProfileScreen({
             ) : null}
           </View>
 
+          {validationError ? <Text style={styles.errorText}>{validationError}</Text> : null}
+
           <Pressable style={styles.saveCta} onPress={handleSave}>
             <Text style={styles.saveText}>Save changes</Text>
           </Pressable>
@@ -415,6 +434,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.large,
     paddingVertical: spacing.md,
     alignItems: 'center',
+  },
+  errorText: {
+    ...typography.caption,
+    color: colors.danger,
+    marginTop: spacing.sm,
   },
   saveText: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
   signOutBtn: {

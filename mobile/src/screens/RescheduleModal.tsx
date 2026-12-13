@@ -1,5 +1,5 @@
 import React from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { getAvailableRescheduleDates } from '../../../api/src/planGenerator.ts'
 import type { Workout } from '../../../api/src/types.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
@@ -32,7 +32,7 @@ export function RescheduleModal({
             Move this workout to a day that fits your week, or skip it without breaking your plan.
           </Text>
 
-          <View style={styles.dateList}>
+          <ScrollView style={styles.dateScroll} contentContainerStyle={styles.dateList}>
             {dates.map((item) => {
               const active = workout.scheduledDate === item.isoDate && !workout.isSkipped
               return (
@@ -46,7 +46,7 @@ export function RescheduleModal({
                 </Pressable>
               )
             })}
-          </View>
+          </ScrollView>
 
           {workout.isSkipped ? (
             <Pressable style={styles.restoreBtn} onPress={() => onRestore(workout.id)}>
@@ -83,6 +83,7 @@ const styles = StyleSheet.create({
   eyebrow: { ...typography.caption, color: colors.textMuted, letterSpacing: 1 },
   title: { ...typography.h2, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.xs },
+  dateScroll: { maxHeight: 320 },
   dateList: { gap: spacing.xs },
   dateOption: {
     flexDirection: 'row',

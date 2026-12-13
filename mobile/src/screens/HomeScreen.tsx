@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatPaceRange } from '../../../api/src/paceZones.ts'
 import { formatFriendlyDate, getWeekCalendarStrip } from '../../../api/src/planGenerator.ts'
@@ -9,6 +9,9 @@ import { colors, radius, spacing, typography } from '../theme/tokens'
 
 interface Props {
   mode: 'today' | 'plan'
+  planView: 'list' | 'calendar'
+  onChangePlanView: (view: 'list' | 'calendar') => void
+  onOpenCalendar: () => void
   plan: TrainingPlan
   nextWorkout: Workout | null
   completedIds: Set<string>
@@ -21,6 +24,9 @@ interface Props {
 
 export function HomeScreen({
   mode,
+  planView,
+  onChangePlanView,
+  onOpenCalendar,
   plan,
   nextWorkout,
   completedIds,
@@ -30,7 +36,6 @@ export function HomeScreen({
   onOpenDetail,
   onManageWorkout,
 }: Props) {
-  const [planView, setPlanView] = useState<'list' | 'calendar'>('list')
   const completedCount = completedIds.size
   const weekStrip = getWeekCalendarStrip(plan, completedIds)
 
@@ -58,7 +63,7 @@ export function HomeScreen({
               <Pressable
                 key={item.id}
                 style={[styles.viewTab, active && styles.viewTabActive]}
-                onPress={() => setPlanView(item.id)}
+                onPress={() => onChangePlanView(item.id)}
               >
                 <Text style={[styles.viewTabText, active && styles.viewTabTextActive]}>
                   {item.label}
@@ -82,7 +87,12 @@ export function HomeScreen({
             return (
               <View key={weekNum} style={styles.weekCard}>
                 <View style={styles.weekHeader}>
-                  <Text style={styles.weekTitle}>Week {weekNum}</Text>
+                  <View style={styles.weekTitleRow}>
+                    <Text style={styles.weekTitle}>Week {weekNum}</Text>
+                    {weekNum === plan.currentWeek ? (
+                      <Text style={styles.currentWeekPill}>CURRENT</Text>
+                    ) : null}
+                  </View>
                   <Text style={styles.weekMeta}>
                     {weekDone} / {weekWorkouts.length} done
                   </Text>
@@ -153,40 +163,47 @@ export function HomeScreen({
       </Text>
       <Text style={styles.title}>Today’s run</Text>
 
-      <View style={styles.stripCard}>
-        {weekStrip.map((day) => {
-          const isCompleted = day.status === 'completed'
-          const isScheduled = day.status === 'scheduled'
-          return (
-            <Pressable
-              key={day.isoDate}
-              style={styles.stripItem}
-              onPress={() => day.workout && onOpenDetail(day.workout)}
-            >
-              <Text style={[styles.stripDayLabel, day.isToday && styles.stripTodayText]}>
-                {day.shortLabel}
-              </Text>
-              <View
-                style={[
-                  styles.stripCircle,
-                  isScheduled && styles.stripCircleScheduled,
-                  isCompleted && styles.stripCircleDone,
-                  day.isToday && styles.stripCircleToday,
-                ]}
-              >
-                <Text
+      <Pressable
+        style={styles.stripCard}
+        onPress={onOpenCalendar}
+        accessibilityRole="button"
+        accessibilityLabel="Open training calendar"
+      >
+        <View style={styles.stripHeader}>
+          <Text style={styles.stripHeaderTitle}>THIS WEEK</Text>
+          <Text style={styles.stripHeaderAction}>Calendar ›</Text>
+        </View>
+        <View style={styles.stripRow}>
+          {weekStrip.map((day) => {
+            const isCompleted = day.status === 'completed'
+            const isScheduled = day.status === 'scheduled'
+            return (
+              <View key={day.isoDate} style={styles.stripItem}>
+                <Text style={[styles.stripDayLabel, day.isToday && styles.stripTodayText]}>
+                  {day.shortLabel}
+                </Text>
+                <View
                   style={[
-                    styles.stripDateNum,
-                    isCompleted && styles.stripDateDoneText,
+                    styles.stripCircle,
+                    isScheduled && styles.stripCircleScheduled,
+                    isCompleted && styles.stripCircleDone,
+                    day.isToday && styles.stripCircleToday,
                   ]}
                 >
-                  {isCompleted ? '✓' : day.dayNumber}
-                </Text>
+                  <Text
+                    style={[
+                      styles.stripDateNum,
+                      isCompleted && styles.stripDateDoneText,
+                    ]}
+                  >
+                    {isCompleted ? '✓' : day.dayNumber}
+                  </Text>
+                </View>
               </View>
-            </Pressable>
-          )
-        })}
-      </View>
+            )
+          })}
+        </View>
+      </Pressable>
 
       {plan.coachAdjustment ? (
         <View style={styles.coachBanner}>
@@ -279,14 +296,35 @@ const styles = StyleSheet.create({
   title: { ...typography.h1, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.md },
   subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.md },
   stripCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     backgroundColor: colors.surface,
     borderRadius: radius.medium,
     padding: spacing.sm,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: spacing.md,
+    gap: spacing.xs,
+  },
+  stripHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xs,
+  },
+  stripHeaderTitle: {
+    ...typography.caption,
+    fontSize: 11,
+    color: colors.textMuted,
+    letterSpacing: 0.8,
+  },
+  stripHeaderAction: {
+    ...typography.caption,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.success,
+  },
+  stripRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   stripItem: { alignItems: 'center', gap: 4, flex: 1 },
   stripDayLabel: { ...typography.caption, fontSize: 11, color: colors.textMuted },
@@ -378,7 +416,19 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   weekHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  weekTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   weekTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
+  currentWeekPill: {
+    ...typography.caption,
+    fontSize: 10,
+    fontWeight: '700',
+    backgroundColor: colors.accent,
+    color: colors.textPrimary,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
   weekMeta: { ...typography.caption, color: colors.textMuted },
   coachNote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
   viewTabs: {

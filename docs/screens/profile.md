@@ -13,4 +13,5 @@ Allow runners to edit their account, training level, goal, weekly cadence, prefe
 
 ## Rules
 - Keep past `progress_logs` intact when updating training preferences
+- Validate optional `Recent 5K time (min)` (12–90) and `Target race date` (`YYYY-MM-DD`) inline before saving
 - Persist changes locally and sync to Supabase `profiles` and `plans`

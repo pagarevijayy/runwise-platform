@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import * as Location from 'expo-location'
 import * as Speech from 'expo-speech'
@@ -276,6 +276,21 @@ export function WorkoutScreen({
     setGpsState(buildDemoParkLoopGpsState(Date.now()))
   }
 
+  function handleExitPress() {
+    if (timerState.totalElapsedSeconds > 10) {
+      Alert.alert(
+        'End workout early?',
+        'Your current run progress will not be saved.',
+        [
+          { text: 'Keep running', style: 'cancel' },
+          { text: 'End workout', style: 'destructive', onPress: onExit },
+        ]
+      )
+      return
+    }
+    onExit()
+  }
+
   const roundedDistanceMeters =
     gpsState.totalMeters > 0 ? Math.round(gpsState.totalMeters) : undefined
   const effectiveElapsedSeconds = demoSimulated
@@ -297,7 +312,8 @@ export function WorkoutScreen({
           <Text style={styles.eyebrow}>WORKOUT COMPLETE</Text>
           <Text style={styles.title}>{workout.title}</Text>
           <Text style={styles.subtitle}>
-            You completed {workout.durationMinutes} minutes. Every run counts.
+            Planned {workout.durationMinutes} min · Active time{' '}
+            {formatClock(timerState.totalElapsedSeconds)}. Every run counts.
           </Text>
 
           {gpsState.routePoints.length >= 2 ? (
@@ -355,7 +371,7 @@ export function WorkoutScreen({
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Pressable onPress={onExit}>
+        <Pressable onPress={handleExitPress}>
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Today’s run</Text>
