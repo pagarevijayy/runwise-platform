@@ -8,6 +8,7 @@ Spec-driven Expo (React Native + TypeScript) running coach app with a SwiftUI Ap
 - `CHANGELOG.md` - session log
 - `docs/` - design tokens, copy, architecture, API notes, screen specs
 - `mobile/` - Expo TypeScript phone app (iOS & Android)
+- `web/` - Vite + React + TypeScript plan builder & UPI web checkout (`app.runwise.co.in`)
 - `watch/` - SwiftUI watchOS companion app
 - `api/` - shared domain engine (`src/`), API contract (`schemas/`), Supabase migrations & Edge Functions
 - `tests/` - deterministic test suites (`node --test`)

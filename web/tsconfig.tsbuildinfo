@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/authmodal.tsx","./src/lib/analytics.ts","./src/lib/payments.ts","./src/lib/supabase.ts","../api/src/gpsmetrics.ts","../api/src/pacezones.ts","../api/src/payments.ts","../api/src/plangenerator.ts","../api/src/types.ts","../api/src/workoutstatemachine.ts"],"version":"5.9.3"}

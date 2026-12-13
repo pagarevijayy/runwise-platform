@@ -1,12 +1,13 @@
 # Architecture
 
 ## Stack
-- Expo (React Native + TypeScript) for iOS and Android phone app
-- SwiftUI watchOS companion app for Apple Watch workout cues
+- Expo (React Native + TypeScript) for iOS and Android phone app (`mobile/`)
+- Vite + React + TypeScript for interactive web plan preview & UPI checkout (`web/`)
+- SwiftUI watchOS companion app for Apple Watch workout cues (`watch/`)
 - Supabase (Auth, PostgreSQL, Edge Functions) for backend and persistence
 - Feature-flagged plug-and-play payments module (UPI-ready via provider adapter)
 - Shared design tokens and screen specs
-- API contract in `api/`
+- Shared domain engine & API contract in `api/`
 
 ## Principles
 - Spec before code
@@ -22,8 +23,9 @@
 
 ## Boundaries
 - `mobile/` owns phone app code
+- `web/` owns web plan builder & web UPI checkout
 - `watch/` owns watch app code
-- `api/` owns backend contract
+- `api/` owns shared domain engine & backend contract
 - `tests/` owns verification
 
 ## Future extensions
