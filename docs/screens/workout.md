@@ -5,7 +5,7 @@ Guide the user through a walk/run workout with clear next-step cues.
 
 ## Layout
 - Workout header (`Back`, `Today's run`, `GPS on / GPS off` toggle, `Voice on / Muted` toggle)
-- Current step card (step progress, step label, `mm:ss` countdown timer, target pace range when calibrated, effort/cue note)
+- Current step card (step progress, step label, `mm:ss` countdown timer, target pace range + live pace status badge when GPS is active, effort/cue note)
 - Optional live outdoor GPS metrics card (`Distance` and `Avg pace` in `km` or `mi` when GPS is enabled)
 - Next step preview (`Next: <label> (<duration> min)` or `Final step`)
 - `Pause` / `Resume` and `Next step` controls
@@ -19,7 +19,7 @@ Guide the user through a walk/run workout with clear next-step cues.
 ## Interactions
 - Wall-clock timer synchronization (`syncWorkoutToNow` + `AppState` resume) so intervals stay accurate when the screen locks
 - Opt-in outdoor GPS tracking via `expo-location` (falls back gracefully to timer-only mode if denied)
-- Spoken step cues with duration + `"30 seconds left"` warning (`expo-speech`) and haptic (`expo-haptics`) cues on step transitions
+- Spoken step cues with duration + `"30 seconds left"` warning (`expo-speech`), per-km/mile split announcements (`detectCrossedSplits`), cooldown-guarded pace-zone nudges (`evaluatePaceZoneGuidance`), and haptic (`expo-haptics`) cues on step transitions
 - `Pause` / `Resume` to control timing
 - `Next step` to advance manually
 - `__DEV__`-only `Simulate GPS run (dev)` helper for desk testing of route previews and pace without outdoor movement

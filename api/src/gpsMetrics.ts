@@ -1,4 +1,4 @@
-import type { DistanceUnit, RoutePoint } from './types.ts'
+import type { DistanceUnit, PaceRange, RoutePoint } from './types.ts'
 
 export interface GpsSample {
   latitude: number
@@ -7,11 +7,17 @@ export interface GpsSample {
   timestampMs: number
 }
 
+export interface TimedRoutePoint extends RoutePoint {
+  timestampMs: number
+  cumulativeMeters: number
+}
+
 export interface GpsTrackState {
   totalMeters: number
   lastSample: GpsSample | null
   sampleCount: number
   routePoints: RoutePoint[]
+  recentWindow: TimedRoutePoint[]
 }
 
 const EARTH_RADIUS_METERS = 6_371_000
@@ -19,12 +25,14 @@ const MAX_ACCEPTABLE_ACCURACY_METERS = 35
 const MIN_STEP_METERS = 3
 const MAX_RUNNING_SPEED_MPS = 10
 const MAX_STORED_ROUTE_POINTS = 300
+const ROLLING_WINDOW_MS = 30_000
 
 export const INITIAL_GPS_STATE: GpsTrackState = {
   totalMeters: 0,
   lastSample: null,
   sampleCount: 0,
   routePoints: [],
+  recentWindow: [],
 }
 
 export function haversineMeters(
@@ -74,6 +82,7 @@ export function accumulateGpsSample(state: GpsTrackState, sample: GpsSample): Gp
       lastSample: sample,
       sampleCount: 1,
       routePoints: [nextPoint],
+      recentWindow: [{ ...nextPoint, timestampMs: sample.timestampMs, cumulativeMeters: state.totalMeters }],
     }
   }
 
@@ -88,17 +97,64 @@ export function accumulateGpsSample(state: GpsTrackState, sample: GpsSample): Gp
     return state
   }
 
+  const nextTotalMeters = state.totalMeters + deltaMeters
   const nextRoute = downsamplePoints(
     [...state.routePoints, nextPoint],
     MAX_STORED_ROUTE_POINTS
   )
 
+  const cutoffMs = sample.timestampMs - ROLLING_WINDOW_MS
+  const nextWindow = [
+    ...state.recentWindow.filter((p) => p.timestampMs >= cutoffMs),
+    { ...nextPoint, timestampMs: sample.timestampMs, cumulativeMeters: nextTotalMeters },
+  ]
+
   return {
-    totalMeters: state.totalMeters + deltaMeters,
+    totalMeters: nextTotalMeters,
     lastSample: sample,
     sampleCount: state.sampleCount + 1,
     routePoints: nextRoute,
+    recentWindow: nextWindow,
   }
+}
+
+export function computeRollingPaceSecPerKm(state: GpsTrackState): number | undefined {
+  if (state.recentWindow.length < 2) return undefined
+  const first = state.recentWindow[0]
+  const last = state.recentWindow[state.recentWindow.length - 1]
+  const distMeters = last.cumulativeMeters - first.cumulativeMeters
+  const elapsedSec = (last.timestampMs - first.timestampMs) / 1000
+  if (distMeters < 25 || elapsedSec < 5) return undefined
+  return Math.round(elapsedSec / (distMeters / 1000))
+}
+
+export function detectCrossedSplits(
+  prevMeters: number,
+  nextMeters: number,
+  unit: DistanceUnit = 'km'
+): number[] {
+  const unitMeters = unit === 'mi' ? 1609.344 : 1000
+  const prevCount = Math.floor(prevMeters / unitMeters)
+  const nextCount = Math.floor(nextMeters / unitMeters)
+  if (nextCount <= prevCount) return []
+  const crossed: number[] = []
+  for (let i = prevCount + 1; i <= nextCount; i += 1) {
+    crossed.push(i)
+  }
+  return crossed
+}
+
+export type PaceGuidanceStatus = 'on_target' | 'too_fast' | 'too_slow'
+
+export function evaluatePaceZoneGuidance(
+  currentPaceSecPerKm: number | undefined,
+  targetRange: PaceRange | undefined
+): PaceGuidanceStatus | undefined {
+  if (!currentPaceSecPerKm || !targetRange) return undefined
+  const bufferSec = 8
+  if (currentPaceSecPerKm < targetRange.minSecPerKm - bufferSec) return 'too_fast'
+  if (currentPaceSecPerKm > targetRange.maxSecPerKm + bufferSec) return 'too_slow'
+  return 'on_target'
 }
 
 export interface ProjectedRouteSvg {

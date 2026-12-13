@@ -32,6 +32,7 @@ import { PaymentsModal } from './src/screens/PaymentsModal'
 import { ProfileScreen } from './src/screens/ProfileScreen'
 import { ProgressScreen } from './src/screens/ProgressScreen'
 import { RescheduleModal } from './src/screens/RescheduleModal'
+import { WorkoutDetailModal } from './src/screens/WorkoutDetailModal'
 import { WorkoutScreen, type WorkoutCompletionMetrics } from './src/screens/WorkoutScreen'
 import { colors, spacing, typography } from './src/theme/tokens'
 
@@ -54,6 +55,7 @@ export default function App() {
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null)
   const [paywallVisible, setPaywallVisible] = useState(false)
   const [profileVisible, setProfileVisible] = useState(false)
+  const [detailWorkout, setDetailWorkout] = useState<Workout | null>(null)
   const [managingWorkout, setManagingWorkout] = useState<Workout | null>(null)
   const [pendingWorkout, setPendingWorkout] = useState<Workout | null>(null)
 
@@ -79,6 +81,7 @@ export default function App() {
         setAppState(EMPTY_APP_STATE)
         setActiveWorkout(null)
         setProfileVisible(false)
+        setDetailWorkout(null)
         setManagingWorkout(null)
         setTab('today')
       }
@@ -329,6 +332,7 @@ export default function App() {
                 appleWatch={appState.setup.appleWatch}
                 distanceUnit={appState.setup.distanceUnit}
                 onStartWorkout={handleStartWorkout}
+                onOpenDetail={(w) => setDetailWorkout(w)}
                 onManageWorkout={(w) => setManagingWorkout(w)}
               />
             )}
@@ -378,6 +382,21 @@ export default function App() {
             onSkip={handleSkipWorkout}
             onRestore={handleRestoreWorkout}
             onClose={() => setManagingWorkout(null)}
+          />
+
+          <WorkoutDetailModal
+            workout={detailWorkout}
+            distanceUnit={appState.setup.distanceUnit}
+            isCompleted={Boolean(detailWorkout && completedIds.has(detailWorkout.id))}
+            onStart={(w) => {
+              setDetailWorkout(null)
+              handleStartWorkout(w)
+            }}
+            onManage={(w) => {
+              setDetailWorkout(null)
+              setManagingWorkout(w)
+            }}
+            onClose={() => setDetailWorkout(null)}
           />
 
           <PaymentsModal

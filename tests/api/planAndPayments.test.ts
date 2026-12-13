@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildWeeklyVolumeBars,
   formatFriendlyDate,
   generateTrainingPlan,
   getAvailableRescheduleDates,
   getNextWorkout,
+  getWeekCalendarStrip,
 } from '../../api/src/planGenerator.ts'
 import {
   DEFAULT_PAYMENT_FLAGS,
@@ -183,4 +185,43 @@ test('closed-loop adaptation eases off after hard runs and progresses after easy
   })
   assert.equal(progressed.adaptationMode, 'progress')
   assert.ok(progressed.coachAdjustment?.includes('Easy'))
+})
+
+test('getWeekCalendarStrip and buildWeeklyVolumeBars summarize weekly activity', () => {
+  const plan = generateTrainingPlan('u1', 'cant_run', {
+    startDate: '2026-12-14', // Monday
+    preferredDays: ['tue', 'thu', 'sat'],
+  })
+  const completed = new Set([plan.workouts[0].id])
+  const strip = getWeekCalendarStrip(plan, completed, '2026-12-15')
+  assert.equal(strip.length, 7)
+  assert.equal(strip[1].isToday, true)
+  assert.equal(strip[1].status, 'completed')
+  assert.equal(strip[3].status, 'scheduled')
+
+  const bars = buildWeeklyVolumeBars([
+    {
+      id: '1',
+      userId: 'u1',
+      completedAt: '2026-12-15T06:00:00Z',
+      workoutId: 'w1',
+      workoutTitle: 'First Steps',
+      durationMinutes: 20,
+      status: 'completed',
+      distanceMeters: 2100,
+    },
+    {
+      id: '2',
+      userId: 'u1',
+      completedAt: '2026-12-17T06:00:00Z',
+      workoutId: 'w2',
+      workoutTitle: 'Rhythm',
+      durationMinutes: 24,
+      status: 'completed',
+      distanceMeters: 2600,
+    },
+  ])
+  assert.equal(bars.length, 1)
+  assert.equal(bars[0].totalMinutes, 44)
+  assert.equal(bars[0].totalMeters, 4700)
 })

@@ -5,6 +5,9 @@ import {
   accumulateGpsSample,
   buildDemoParkLoopGpsState,
   computeAvgPaceSecPerKm,
+  computeRollingPaceSecPerKm,
+  detectCrossedSplits,
+  evaluatePaceZoneGuidance,
   formatDistance,
   formatPace,
   haversineMeters,
@@ -102,4 +105,35 @@ test('buildDemoParkLoopGpsState creates a realistic multi-point loop for desk te
   const demo = buildDemoParkLoopGpsState(1_700_000_000_000)
   assert.ok(demo.totalMeters > 1400 && demo.totalMeters < 2500)
   assert.equal(demo.routePoints.length, 11)
+})
+
+test('split detection, rolling pace, and pace zone guidance work cleanly', () => {
+  assert.deepEqual(detectCrossedSplits(950, 1020, 'km'), [1])
+  assert.deepEqual(detectCrossedSplits(950, 2050, 'km'), [1, 2])
+  assert.deepEqual(detectCrossedSplits(1100, 1400, 'km'), [])
+
+  const target = { minSecPerKm: 340, maxSecPerKm: 370 }
+  assert.equal(evaluatePaceZoneGuidance(355, target), 'on_target')
+  assert.equal(evaluatePaceZoneGuidance(320, target), 'too_fast')
+  assert.equal(evaluatePaceZoneGuidance(395, target), 'too_slow')
+
+  const demo = buildDemoParkLoopGpsState(1_700_000_000_000)
+  const rolling = computeRollingPaceSecPerKm(demo)
+  assert.equal(rolling, undefined) // 60s steps > 30s rolling window
+
+  let fastSamples = INITIAL_GPS_STATE
+  fastSamples = accumulateGpsSample(fastSamples, {
+    latitude: 19.076,
+    longitude: 72.8777,
+    accuracyMeters: 8,
+    timestampMs: 1000,
+  })
+  fastSamples = accumulateGpsSample(fastSamples, {
+    latitude: 19.077,
+    longitude: 72.8777,
+    accuracyMeters: 8,
+    timestampMs: 21000,
+  })
+  const fastRolling = computeRollingPaceSecPerKm(fastSamples)
+  assert.ok(fastRolling && fastRolling > 150 && fastRolling < 250)
 })

@@ -8,6 +8,9 @@ import {
   accumulateGpsSample,
   buildDemoParkLoopGpsState,
   computeAvgPaceSecPerKm,
+  computeRollingPaceSecPerKm,
+  detectCrossedSplits,
+  evaluatePaceZoneGuidance,
   formatDistance,
   formatPace,
   type GpsTrackState,
@@ -82,9 +85,14 @@ export function WorkoutScreen({
   const [effort, setEffort] = useState<EffortRating | undefined>('just_right')
 
   const lastWarnedStepRef = useRef<number>(-1)
+  const lastPaceNudgeMsRef = useRef<number>(0)
   const gpsSubRef = useRef<Location.LocationSubscription | null>(null)
+  const currentRef = useRef<WorkoutStep | null>(workout.steps[0] ?? null)
+  const elapsedRef = useRef(0)
 
   const { current, next } = getCurrentAndNextStep(timerState, workout)
+  currentRef.current = current
+  elapsedRef.current = timerState.totalElapsedSeconds
 
   function speakCue(text: string) {
     if (!voiceEnabled) return
@@ -166,14 +174,44 @@ export function WorkoutScreen({
         },
         (loc) => {
           if (!active) return
-          setGpsState((prev) =>
-            accumulateGpsSample(prev, {
+          setGpsState((prev) => {
+            const nextState = accumulateGpsSample(prev, {
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude,
               accuracyMeters: loc.coords.accuracy,
               timestampMs: loc.timestamp,
             })
-          )
+
+            const crossed = detectCrossedSplits(
+              prev.totalMeters,
+              nextState.totalMeters,
+              distanceUnit
+            )
+            if (crossed.length > 0) {
+              const splitNum = crossed[crossed.length - 1]
+              const unitName = distanceUnit === 'mi' ? 'mile' : 'kilometer'
+              const pace = computeAvgPaceSecPerKm(nextState.totalMeters, elapsedRef.current)
+              const paceText = pace ? ` Average pace ${formatPace(pace, distanceUnit)}.` : ''
+              speakCue(`${splitNum} ${unitName} complete.${paceText}`)
+            } else {
+              const nowMs = Date.now()
+              const rollingPace = computeRollingPaceSecPerKm(nextState)
+              const guidance = evaluatePaceZoneGuidance(
+                rollingPace,
+                currentRef.current?.targetPaceRange
+              )
+              if (guidance && guidance !== 'on_target' && nowMs - lastPaceNudgeMsRef.current > 45_000) {
+                lastPaceNudgeMsRef.current = nowMs
+                speakCue(
+                  guidance === 'too_fast'
+                    ? 'Ease back slightly to stay in your target pace.'
+                    : 'Pick up the pace slightly if it feels comfortable.'
+                )
+              }
+            }
+
+            return nextState
+          })
         }
       )
 
@@ -246,6 +284,11 @@ export function WorkoutScreen({
   const avgPaceSecPerKm = roundedDistanceMeters
     ? computeAvgPaceSecPerKm(roundedDistanceMeters, effectiveElapsedSeconds)
     : undefined
+  const rollingPace = computeRollingPaceSecPerKm(gpsState)
+  const paceGuidance = evaluatePaceZoneGuidance(
+    rollingPace ?? avgPaceSecPerKm,
+    current?.targetPaceRange
+  )
 
   if (timerState.status === 'completed') {
     return (
@@ -342,6 +385,13 @@ export function WorkoutScreen({
         {current?.targetPaceRange ? (
           <Text style={styles.targetPace}>
             Target pace: {formatPaceRange(current.targetPaceRange, distanceUnit)}
+            {gpsEnabled && paceGuidance
+              ? paceGuidance === 'on_target'
+                ? ' · On pace'
+                : paceGuidance === 'too_fast'
+                ? ' · Ease back'
+                : ' · Push slightly'
+              : ''}
           </Text>
         ) : null}
         <Text style={styles.cueNote}>

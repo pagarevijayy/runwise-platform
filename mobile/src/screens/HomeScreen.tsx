@@ -1,8 +1,9 @@
 import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatPaceRange } from '../../../api/src/paceZones.ts'
-import { formatFriendlyDate } from '../../../api/src/planGenerator.ts'
+import { formatFriendlyDate, getWeekCalendarStrip } from '../../../api/src/planGenerator.ts'
 import type { DistanceUnit, TrainingPlan, Workout } from '../../../api/src/types.ts'
+import { WorkoutStepTimeline } from '../components/WorkoutStepTimeline'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
   appleWatch: boolean
   distanceUnit: DistanceUnit
   onStartWorkout: (workout: Workout) => void
+  onOpenDetail: (workout: Workout) => void
   onManageWorkout: (workout: Workout) => void
 }
 
@@ -24,9 +26,11 @@ export function HomeScreen({
   appleWatch,
   distanceUnit,
   onStartWorkout,
+  onOpenDetail,
   onManageWorkout,
 }: Props) {
   const completedCount = completedIds.size
+  const weekStrip = getWeekCalendarStrip(plan, completedIds)
 
   if (mode === 'plan') {
     const weeks = Array.from({ length: plan.weeksTotal }, (_, idx) => idx + 1)
@@ -59,7 +63,7 @@ export function HomeScreen({
                     <View key={w.id} style={styles.planRow}>
                       <Pressable
                         style={styles.planInfo}
-                        onPress={() => onStartWorkout(w)}
+                        onPress={() => onOpenDetail(w)}
                       >
                         <Text
                           style={[
@@ -71,7 +75,7 @@ export function HomeScreen({
                         </Text>
                         <Text style={styles.planWorkoutMeta}>
                           {w.scheduledDate ? `${formatFriendlyDate(w.scheduledDate)} · ` : ''}
-                          {w.durationMinutes} min · {w.steps.length} steps
+                          {w.durationMinutes} min · {w.sessionType}
                         </Text>
                       </Pressable>
 
@@ -117,6 +121,41 @@ export function HomeScreen({
       </Text>
       <Text style={styles.title}>Today’s run</Text>
 
+      <View style={styles.stripCard}>
+        {weekStrip.map((day) => {
+          const isCompleted = day.status === 'completed'
+          const isScheduled = day.status === 'scheduled'
+          return (
+            <Pressable
+              key={day.isoDate}
+              style={styles.stripItem}
+              onPress={() => day.workout && onOpenDetail(day.workout)}
+            >
+              <Text style={[styles.stripDayLabel, day.isToday && styles.stripTodayText]}>
+                {day.shortLabel}
+              </Text>
+              <View
+                style={[
+                  styles.stripCircle,
+                  isScheduled && styles.stripCircleScheduled,
+                  isCompleted && styles.stripCircleDone,
+                  day.isToday && styles.stripCircleToday,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.stripDateNum,
+                    isCompleted && styles.stripDateDoneText,
+                  ]}
+                >
+                  {isCompleted ? '✓' : day.dayNumber}
+                </Text>
+              </View>
+            </Pressable>
+          )
+        })}
+      </View>
+
       {plan.coachAdjustment ? (
         <View style={styles.coachBanner}>
           <Text style={styles.coachBannerText}>{plan.coachAdjustment}</Text>
@@ -136,6 +175,10 @@ export function HomeScreen({
           </View>
           <Text style={styles.heroWorkoutTitle}>{nextWorkout.title}</Text>
           <Text style={styles.heroSubtitle}>{nextWorkout.coachWhy}</Text>
+
+          <View style={styles.timelineWrap}>
+            <WorkoutStepTimeline steps={nextWorkout.steps} />
+          </View>
 
           <View style={styles.stepPreview}>
             {nextWorkout.steps.slice(0, 4).map((step, i) => {
@@ -161,12 +204,15 @@ export function HomeScreen({
             <Text style={styles.ctaText}>Start workout</Text>
           </Pressable>
 
-          <Pressable
-            style={styles.rescheduleLink}
-            onPress={() => onManageWorkout(nextWorkout)}
-          >
-            <Text style={styles.rescheduleText}>Move to another day or skip</Text>
-          </Pressable>
+          <View style={styles.cardLinks}>
+            <Pressable onPress={() => onOpenDetail(nextWorkout)}>
+              <Text style={styles.rescheduleText}>Full breakdown</Text>
+            </Pressable>
+            <Text style={styles.linkDot}>·</Text>
+            <Pressable onPress={() => onManageWorkout(nextWorkout)}>
+              <Text style={styles.rescheduleText}>Move day or skip</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <View style={styles.heroCard}>
@@ -199,6 +245,42 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   eyebrow: { ...typography.caption, color: colors.textMuted, letterSpacing: 1 },
   title: { ...typography.h1, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.md },
+  subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.md },
+  stripCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  stripItem: { alignItems: 'center', gap: 4, flex: 1 },
+  stripDayLabel: { ...typography.caption, fontSize: 11, color: colors.textMuted },
+  stripTodayText: { color: colors.textPrimary, fontWeight: '700' },
+  stripCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+  stripCircleScheduled: {
+    backgroundColor: '#F6FBE0',
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+  },
+  stripCircleDone: {
+    backgroundColor: colors.success,
+  },
+  stripCircleToday: {
+    borderWidth: 1.5,
+    borderColor: colors.textPrimary,
+  },
+  stripDateNum: { ...typography.caption, fontSize: 12, color: colors.textPrimary, fontWeight: '600' },
+  stripDateDoneText: { color: '#FFFFFF', fontWeight: '700' },
   coachBanner: {
     backgroundColor: '#E5F3EC',
     borderRadius: radius.medium,
@@ -206,7 +288,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   coachBannerText: { ...typography.caption, color: colors.success, fontWeight: '600' },
-  subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.md },
   heroCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.large,
@@ -219,6 +300,7 @@ const styles = StyleSheet.create({
   heroDuration: { ...typography.caption, fontWeight: '700', color: colors.success },
   heroWorkoutTitle: { ...typography.h2, color: colors.textPrimary, marginTop: spacing.xs },
   heroSubtitle: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs },
+  timelineWrap: { marginTop: spacing.md },
   stepPreview: { marginTop: spacing.md, gap: spacing.xs },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   stepIndex: {
@@ -231,7 +313,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     color: colors.textPrimary,
   },
-  stepLabel: { ...typography.caption, color: colors.textPrimary },
+  stepLabel: { ...typography.caption, color: colors.textPrimary, flex: 1 },
   moreSteps: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
   cta: {
     marginTop: spacing.lg,
@@ -241,11 +323,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ctaText: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
-  rescheduleLink: {
+  cardLinks: {
     marginTop: spacing.sm,
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
+    gap: spacing.sm,
     paddingVertical: spacing.xs,
   },
+  linkDot: { ...typography.caption, color: colors.textMuted },
   rescheduleText: {
     ...typography.caption,
     color: colors.textMuted,

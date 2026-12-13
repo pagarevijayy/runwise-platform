@@ -715,4 +715,92 @@ export function formatFriendlyDate(isoDate?: string, todayIso = toIsoDate()): st
   return `${dayName}, ${d} ${months[(m || 1) - 1]}`
 }
 
+export interface WeekStripDay {
+  isoDate: string
+  shortLabel: string
+  dayNumber: number
+  isToday: boolean
+  status: 'completed' | 'scheduled' | 'skipped' | 'rest'
+  workout?: Workout
+}
+
+/**
+ * Builds the 7-day M..S calendar strip around the target date for the Today view.
+ */
+export function getWeekCalendarStrip(
+  plan: TrainingPlan,
+  completedIds: Set<string>,
+  anchorIsoDate = toIsoDate()
+): WeekStripDay[] {
+  const shortLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+  const mondayIso = addDaysIso(anchorIsoDate, -getMondayOffset(anchorIsoDate))
+
+  return Array.from({ length: 7 }, (_, idx) => {
+    const isoDate = addDaysIso(mondayIso, idx)
+    const dayNumber = Number(isoDate.split('-')[2])
+    const dayWorkouts = plan.workouts.filter((w) => w.scheduledDate === isoDate)
+    const primary = dayWorkouts[0]
+
+    let status: WeekStripDay['status'] = 'rest'
+    if (primary) {
+      if (completedIds.has(primary.id)) status = 'completed'
+      else if (primary.isSkipped) status = 'skipped'
+      else status = 'scheduled'
+    }
+
+    return {
+      isoDate,
+      shortLabel: shortLabels[idx],
+      dayNumber,
+      isToday: isoDate === anchorIsoDate,
+      status,
+      workout: primary,
+    }
+  })
+}
+
+export interface WeeklyVolumeBar {
+  weekStartIso: string
+  label: string
+  totalMinutes: number
+  totalMeters: number
+  runCount: number
+}
+
+/**
+ * Aggregates completed runs into weekly volume bars (up to last 5 active weeks).
+ */
+export function buildWeeklyVolumeBars(entries: ProgressEntry[]): WeeklyVolumeBar[] {
+  if (entries.length === 0) return []
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const buckets = new Map<string, WeeklyVolumeBar>()
+
+  for (const entry of entries) {
+    const dt = new Date(entry.completedAt)
+    if (Number.isNaN(dt.getTime())) continue
+    const iso = toIsoDate(dt)
+    const mondayIso = addDaysIso(iso, -getMondayOffset(iso))
+    const existing = buckets.get(mondayIso)
+    const [, m, d] = mondayIso.split('-').map(Number)
+    const label = `${d} ${months[(m || 1) - 1]}`
+    if (existing) {
+      existing.totalMinutes += entry.durationMinutes
+      existing.totalMeters += entry.distanceMeters ?? 0
+      existing.runCount += 1
+    } else {
+      buckets.set(mondayIso, {
+        weekStartIso: mondayIso,
+        label,
+        totalMinutes: entry.durationMinutes,
+        totalMeters: entry.distanceMeters ?? 0,
+        runCount: 1,
+      })
+    }
+  }
+
+  return Array.from(buckets.values())
+    .sort((a, b) => a.weekStartIso.localeCompare(b.weekStartIso))
+    .slice(-5)
+}
+
 export { ALL_WEEKDAYS_ORDERED }

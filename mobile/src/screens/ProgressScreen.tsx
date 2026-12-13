@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatDistance, formatPace } from '../../../api/src/gpsMetrics.ts'
+import { buildWeeklyVolumeBars } from '../../../api/src/planGenerator.ts'
 import type { DistanceUnit, EffortRating, ProgressEntry } from '../../../api/src/types.ts'
 import { RoutePreview } from '../components/RoutePreview'
 import { getHealthSyncStatus } from '../lib/healthSync'
@@ -29,6 +30,8 @@ export function ProgressScreen({
   const [selectedEntry, setSelectedEntry] = useState<ProgressEntry | null>(null)
   const totalMinutes = entries.reduce((sum, item) => sum + item.durationMinutes, 0)
   const totalMeters = entries.reduce((sum, item) => sum + (item.distanceMeters ?? 0), 0)
+  const weeklyBars = buildWeeklyVolumeBars(entries)
+  const maxBarMinutes = Math.max(1, ...weeklyBars.map((b) => b.totalMinutes))
   const health = getHealthSyncStatus()
 
   return (
@@ -51,6 +54,24 @@ export function ProgressScreen({
         <View style={styles.distanceCard}>
           <Text style={styles.distanceValue}>{formatDistance(totalMeters, distanceUnit)}</Text>
           <Text style={styles.summaryLabel}>Outdoor distance tracked</Text>
+        </View>
+      )}
+
+      {weeklyBars.length > 0 && (
+        <View style={styles.chartCard}>
+          <Text style={styles.chartTitle}>Weekly volume (min)</Text>
+          <View style={styles.barsRow}>
+            {weeklyBars.map((bar) => {
+              const barHeight = Math.max(12, Math.round((bar.totalMinutes / maxBarMinutes) * 64))
+              return (
+                <View key={bar.weekStartIso} style={styles.barCol}>
+                  <Text style={styles.barValue}>{bar.totalMinutes}m</Text>
+                  <View style={[styles.barFill, { height: barHeight }]} />
+                  <Text style={styles.barLabel}>{bar.label}</Text>
+                </View>
+              )
+            })}
+          </View>
         </View>
       )}
 
@@ -146,6 +167,32 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   distanceValue: { ...typography.h2, color: colors.success },
+  chartCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  chartTitle: { ...typography.caption, fontWeight: '700', color: colors.textPrimary },
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-around',
+    paddingTop: spacing.xs,
+  },
+  barCol: { alignItems: 'center', gap: 4, flex: 1 },
+  barValue: { ...typography.caption, fontSize: 11, color: colors.textMuted },
+  barFill: {
+    width: 22,
+    borderRadius: 6,
+    backgroundColor: colors.accent,
+    borderWidth: 1,
+    borderColor: colors.textPrimary,
+  },
+  barLabel: { ...typography.caption, fontSize: 11, color: colors.textMuted },
   statusBanner: {
     backgroundColor: '#E5F3EC',
     borderRadius: radius.small,
