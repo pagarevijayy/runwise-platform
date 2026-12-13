@@ -6,7 +6,7 @@ Collect the user's starting point and goal.
 ## Layout
 - Welcome message
 - Starting point selector (`Can't run yet`, `Under 2K`, `2–5K`, `5K+`)
-- Goal selector (`First 5K`, `Run 5K without stopping`)
+- Goal selector (`First 5K`, `5K nonstop`, `Faster 5K`, `First 10K`, `Return to run`)
 - Apple Watch selector (`Phone only`, `Yes, Apple Watch`)
 - Continue button (`Get started`)
 

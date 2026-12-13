@@ -1,6 +1,11 @@
 export type RunningLevel = 'cant_run' | 'under_2k' | '2_5k' | '5k_plus'
 
-export type GoalOption = 'first_5k' | '5k_continuous' | 'other'
+export type GoalOption =
+  | 'first_5k'
+  | '5k_continuous'
+  | 'faster_5k'
+  | 'first_10k'
+  | 'return_to_running'
 
 export type PlanStatus = 'active' | 'completed' | 'paused'
 
@@ -14,6 +19,12 @@ export interface WorkoutStep {
   note?: string
 }
 
+export interface WorkoutOverride {
+  workoutId: string
+  status: 'scheduled' | 'skipped'
+  scheduledDate?: string
+}
+
 export interface Workout {
   id: string
   planId: string
@@ -22,13 +33,18 @@ export interface Workout {
   title: string
   durationMinutes: number
   steps: WorkoutStep[]
+  scheduledDate?: string
+  isSkipped?: boolean
 }
 
 export interface TrainingPlan {
   id: string
   userId: string
-  goal: '5K'
+  goal: GoalOption | '5K'
+  planLabel: string
   runningLevel: RunningLevel
+  daysPerWeek: 2 | 3 | 4
+  startDate: string
   status: PlanStatus
   currentWeek: number
   weeksTotal: number

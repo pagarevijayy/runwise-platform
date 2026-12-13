@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { generateTrainingPlan, getNextWorkout } from '../../api/src/planGenerator.ts'
+import {
+  formatFriendlyDate,
+  generateTrainingPlan,
+  getAvailableRescheduleDates,
+  getNextWorkout,
+} from '../../api/src/planGenerator.ts'
 import {
   DEFAULT_PAYMENT_FLAGS,
   MockUpiAdapter,
@@ -9,12 +14,57 @@ import {
 
 test('generateTrainingPlan creates 24 workouts across 8 weeks', () => {
   const plan = generateTrainingPlan('user-1', 'cant_run')
-  assert.equal(plan.goal, '5K')
+  assert.equal(plan.goal, 'first_5k')
   assert.equal(plan.weeksTotal, 8)
   assert.equal(plan.currentWeek, 1)
   assert.equal(plan.workouts.length, 24)
   assert.equal(plan.workouts[0].title, 'First Steps')
   assert.equal(plan.workouts[0].durationMinutes, 20)
+})
+
+test('generateTrainingPlan supports flexible daysPerWeek and multi-distance goals', () => {
+  const plan2d = generateTrainingPlan('u1', 'cant_run', {
+    goal: 'return_to_running',
+    daysPerWeek: 2,
+    preferredDays: ['wed', 'sun'],
+    startDate: '2026-12-14',
+  })
+  assert.equal(plan2d.weeksTotal, 6)
+  assert.equal(plan2d.workouts.length, 12)
+  assert.equal(plan2d.workouts[0].scheduledDate, '2026-12-16')
+  assert.equal(plan2d.workouts[1].scheduledDate, '2026-12-20')
+
+  const plan10k = generateTrainingPlan('u2', '5k_plus', {
+    goal: 'first_10k',
+    daysPerWeek: 4,
+    startDate: '2026-12-14',
+  })
+  assert.equal(plan10k.weeksTotal, 10)
+  assert.equal(plan10k.workouts.length, 40)
+
+  const faster5k = generateTrainingPlan('u3', '5k_plus', { goal: 'faster_5k' })
+  assert.equal(faster5k.weeksTotal, 8)
+  assert.equal(faster5k.workouts[0].title, 'Intervals')
+})
+
+test('reschedule and skip overrides control getNextWorkout order', () => {
+  const plan = generateTrainingPlan('u1', 'cant_run', {
+    startDate: '2026-12-14',
+    preferredDays: ['tue', 'thu', 'sat'],
+    overrides: {
+      'plan-first_5k-v1-w1-d1': { workoutId: 'plan-first_5k-v1-w1-d1', status: 'skipped' },
+      'plan-first_5k-v1-w1-d3': {
+        workoutId: 'plan-first_5k-v1-w1-d3',
+        status: 'scheduled',
+        scheduledDate: '2026-12-15',
+      },
+    },
+  })
+
+  const next = getNextWorkout(plan, new Set())
+  assert.equal(next?.id, 'plan-first_5k-v1-w1-d3')
+  assert.equal(formatFriendlyDate('2026-12-15', '2026-12-15'), 'Today')
+  assert.equal(getAvailableRescheduleDates('2026-12-15').length, 7)
 })
 
 test('generateTrainingPlan calibrates starting week by running level', () => {

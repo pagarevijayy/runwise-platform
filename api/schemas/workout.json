@@ -5,6 +5,8 @@
   "workoutNumber": 1,
   "title": "string",
   "durationMinutes": 20,
+  "scheduledDate": "YYYY-MM-DD (optional)",
+  "isSkipped": "boolean (optional)",
   "steps": [
     {
       "id": "string",

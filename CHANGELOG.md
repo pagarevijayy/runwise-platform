@@ -20,3 +20,4 @@
 - Updated `AuthScreen` to verify new signups via in-app OTP (`verifyOtp` with `type: 'signup'`) with resend support, password visibility toggle, and 6–8+ digit code compatibility.
 - Synced `README.md`, `SPEC.md`, `docs/design-tokens.md`, `docs/screens/*.md`, `api/README.md`, `api/routes.md`, `api/schemas/*.json`, and `tests/api/README.md` with current implementation.
 - Sprint 1: Added dedicated `ProfileScreen`, Supabase migration `002_profile_and_effort.sql`, wall-clock/lock-screen-safe workout timer (`syncWorkoutToNow`), and 1-tap post-run effort check-in (`Easy` / `Just right` / `Hard`).
+- Sprint 2: Saved `docs/expansion-plan.md`, applied `003_flexible_plans_and_overrides.sql` (`workout_overrides`), expanded `planGenerator.ts` for `2 / 3 / 4` days/week, preferred weekdays, and multi-goal plans (`First 5K`, `Faster 5K`, `First 10K`, `Return to Running`), and added `RescheduleModal` (move/skip/restore).

@@ -2,8 +2,9 @@
 
 ## Supabase Tables (PostgREST + RLS)
 - `profiles`: user onboarding setup (`running_level`, `goal`, `apple_watch`)
-- `plans`: active training plan metadata (`goal`, `running_level`, `current_week`, `weeks_total`)
-- `progress_logs`: completed workout entries (`workout_id`, `workout_title`, `duration_minutes`, `completed_at`)
+- `plans`: active training plan metadata (`goal`, `running_level`, `days_per_week`, `start_date`, `current_week`, `weeks_total`)
+- `workout_overrides`: per-workout schedule adjustments (`scheduled` date or `skipped`)
+- `progress_logs`: completed workout entries (`workout_id`, `workout_title`, `duration_minutes`, `effort`, `completed_at`)
 - `feature_flags`: remote configuration (`payments` toggle, pricing, provider)
 - `payment_orders` & `entitlements`: UPI payment order records and subscription entitlements
 

@@ -13,7 +13,10 @@ const LEVELS: Array<{ value: RunningLevel; label: string; hint: string }> = [
 
 const GOALS: Array<{ value: GoalOption; label: string }> = [
   { value: 'first_5k', label: 'First 5K' },
-  { value: '5k_continuous', label: 'Run 5K without stopping' },
+  { value: '5k_continuous', label: '5K nonstop' },
+  { value: 'faster_5k', label: 'Faster 5K' },
+  { value: 'first_10k', label: 'First 10K' },
+  { value: 'return_to_running', label: 'Return to run' },
 ]
 
 interface Props {
@@ -66,13 +69,13 @@ export function OnboardingScreen({ userId, email, name, onComplete }: Props) {
       </View>
 
       <Text style={styles.sectionLabel}>What’s your goal?</Text>
-      <View style={styles.row}>
+      <View style={styles.goalWrap}>
         {GOALS.map((item) => {
           const active = goal === item.value
           return (
             <Pressable
               key={item.value}
-              style={[styles.pill, active && styles.cardActive]}
+              style={[styles.goalChip, active && styles.cardActive]}
               onPress={() => setGoal(item.value)}
             >
               <Text style={styles.pillText}>{item.label}</Text>
@@ -128,6 +131,15 @@ const styles = StyleSheet.create({
   },
   stack: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
+  goalWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  goalChip: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

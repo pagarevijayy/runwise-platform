@@ -4,13 +4,21 @@ import { StatusBar } from 'expo-status-bar'
 import type { Session } from '@supabase/supabase-js'
 import { generateTrainingPlan, getNextWorkout } from '../api/src/planGenerator.ts'
 import { DEFAULT_PAYMENT_FLAGS, isWorkoutPaywalled } from '../api/src/payments.ts'
-import type { EffortRating, PaymentFlags, ProgressEntry, Workout } from '../api/src/types.ts'
+import type {
+  EffortRating,
+  PaymentFlags,
+  ProgressEntry,
+  Workout,
+  WorkoutOverride,
+} from '../api/src/types.ts'
 import { getEnvPaymentFlags, resolvePaymentFlags } from './src/lib/paymentsClient'
 import {
+  deleteWorkoutOverrideFromRemote,
   EMPTY_APP_STATE,
   loadUserAppState,
   saveLocalAppState,
   saveUserProfileToRemote,
+  saveWorkoutOverrideToRemote,
   syncProgressToRemote,
   type PersistedAppState,
   type UserSetup,
@@ -22,6 +30,7 @@ import { OnboardingScreen } from './src/screens/OnboardingScreen'
 import { PaymentsModal } from './src/screens/PaymentsModal'
 import { ProfileScreen } from './src/screens/ProfileScreen'
 import { ProgressScreen } from './src/screens/ProgressScreen'
+import { RescheduleModal } from './src/screens/RescheduleModal'
 import { WorkoutScreen } from './src/screens/WorkoutScreen'
 import { colors, spacing, typography } from './src/theme/tokens'
 
@@ -44,6 +53,7 @@ export default function App() {
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null)
   const [paywallVisible, setPaywallVisible] = useState(false)
   const [profileVisible, setProfileVisible] = useState(false)
+  const [managingWorkout, setManagingWorkout] = useState<Workout | null>(null)
   const [pendingWorkout, setPendingWorkout] = useState<Workout | null>(null)
 
   useEffect(() => {
@@ -65,6 +75,7 @@ export default function App() {
         setAppState(EMPTY_APP_STATE)
         setActiveWorkout(null)
         setProfileVisible(false)
+        setManagingWorkout(null)
         setTab('today')
       }
     })
@@ -89,12 +100,15 @@ export default function App() {
 
   const plan = useMemo(() => {
     if (!appState.setup) return null
-    return generateTrainingPlan(
-      appState.setup.userId,
-      appState.setup.runningLevel,
-      `plan-${appState.setup.userId.slice(0, 8)}`
-    )
-  }, [appState.setup])
+    return generateTrainingPlan(appState.setup.userId, appState.setup.runningLevel, {
+      planId: `plan-${appState.setup.goal}-${appState.setup.userId.slice(0, 8)}`,
+      goal: appState.setup.goal,
+      daysPerWeek: appState.setup.daysPerWeek,
+      preferredDays: appState.setup.preferredDays,
+      startDate: appState.setup.planStartDate,
+      overrides: appState.overrides,
+    })
+  }, [appState.setup, appState.overrides])
 
   const completedIds = useMemo(
     () => new Set(appState.progress.map((entry) => entry.workoutId)),
@@ -130,6 +144,37 @@ export default function App() {
       return
     }
     setActiveWorkout(workout)
+  }
+
+  async function handleRescheduleDate(workoutId: string, isoDate: string) {
+    const override: WorkoutOverride = {
+      workoutId,
+      status: 'scheduled',
+      scheduledDate: isoDate,
+    }
+    const nextOverrides = { ...appState.overrides, [workoutId]: override }
+    setManagingWorkout(null)
+    await persist({ ...appState, overrides: nextOverrides })
+    saveWorkoutOverrideToRemote(session?.user?.id ?? appState.setup?.userId ?? 'local', override).catch(() => {})
+  }
+
+  async function handleSkipWorkout(workoutId: string) {
+    const override: WorkoutOverride = {
+      workoutId,
+      status: 'skipped',
+    }
+    const nextOverrides = { ...appState.overrides, [workoutId]: override }
+    setManagingWorkout(null)
+    await persist({ ...appState, overrides: nextOverrides })
+    saveWorkoutOverrideToRemote(session?.user?.id ?? appState.setup?.userId ?? 'local', override).catch(() => {})
+  }
+
+  async function handleRestoreWorkout(workoutId: string) {
+    const nextOverrides = { ...appState.overrides }
+    delete nextOverrides[workoutId]
+    setManagingWorkout(null)
+    await persist({ ...appState, overrides: nextOverrides })
+    deleteWorkoutOverrideFromRemote(session?.user?.id ?? appState.setup?.userId ?? 'local', workoutId).catch(() => {})
   }
 
   async function handleWorkoutCompleted(workout: Workout, effort?: EffortRating) {
@@ -242,6 +287,7 @@ export default function App() {
                 completedIds={completedIds}
                 appleWatch={appState.setup.appleWatch}
                 onStartWorkout={handleStartWorkout}
+                onManageWorkout={(w) => setManagingWorkout(w)}
               />
             )}
           </View>
@@ -282,6 +328,14 @@ export default function App() {
             }}
             onSignOut={handleSignOut}
             onClose={() => setProfileVisible(false)}
+          />
+
+          <RescheduleModal
+            workout={managingWorkout}
+            onSelectDate={handleRescheduleDate}
+            onSkip={handleSkipWorkout}
+            onRestore={handleRestoreWorkout}
+            onClose={() => setManagingWorkout(null)}
           />
 
           <PaymentsModal

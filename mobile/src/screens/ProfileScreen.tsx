@@ -22,7 +22,10 @@ const LEVELS: Array<{ value: RunningLevel; label: string }> = [
 
 const GOALS: Array<{ value: GoalOption; label: string }> = [
   { value: 'first_5k', label: 'First 5K' },
-  { value: '5k_continuous', label: 'Run 5K nonstop' },
+  { value: '5k_continuous', label: '5K nonstop' },
+  { value: 'faster_5k', label: 'Faster 5K' },
+  { value: 'first_10k', label: 'First 10K' },
+  { value: 'return_to_running', label: 'Return to run' },
 ]
 
 const WEEKDAYS: Array<{ key: WeekdayKey; short: string }> = [
@@ -148,13 +151,13 @@ export function ProfileScreen({
             </View>
 
             <Text style={[styles.fieldLabel, styles.topGap]}>Goal</Text>
-            <View style={styles.row}>
+            <View style={styles.grid}>
               {GOALS.map((item) => {
                 const active = goal === item.value
                 return (
                   <Pressable
                     key={item.value}
-                    style={[styles.chip, styles.flexItem, active && styles.chipActive]}
+                    style={[styles.chip, active && styles.chipActive]}
                     onPress={() => setGoal(item.value)}
                   >
                     <Text style={styles.chipText}>{item.label}</Text>

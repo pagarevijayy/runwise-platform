@@ -1,8 +1,11 @@
 {
   "id": "string",
   "userId": "string",
-  "goal": "5K",
+  "goal": "first_5k | 5k_continuous | faster_5k | first_10k | return_to_running",
+  "planLabel": "string",
   "runningLevel": "cant_run | under_2k | 2_5k | 5k_plus",
+  "daysPerWeek": "2 | 3 | 4",
+  "startDate": "YYYY-MM-DD",
   "status": "active | completed | paused",
   "currentWeek": 1,
   "weeksTotal": 8,

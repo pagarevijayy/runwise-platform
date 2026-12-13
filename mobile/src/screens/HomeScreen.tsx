@@ -1,5 +1,6 @@
 import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { formatFriendlyDate } from '../../../api/src/planGenerator.ts'
 import type { TrainingPlan, Workout } from '../../../api/src/types.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
@@ -10,6 +11,7 @@ interface Props {
   completedIds: Set<string>
   appleWatch: boolean
   onStartWorkout: (workout: Workout) => void
+  onManageWorkout: (workout: Workout) => void
 }
 
 export function HomeScreen({
@@ -19,6 +21,7 @@ export function HomeScreen({
   completedIds,
   appleWatch,
   onStartWorkout,
+  onManageWorkout,
 }: Props) {
   const completedCount = completedIds.size
 
@@ -26,7 +29,9 @@ export function HomeScreen({
     const weeks = Array.from({ length: plan.weeksTotal }, (_, idx) => idx + 1)
     return (
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-        <Text style={styles.eyebrow}>8-WEEK 5K PLAN</Text>
+        <Text style={styles.eyebrow}>
+          {plan.weeksTotal}-WEEK {plan.planLabel.toUpperCase()} · {plan.daysPerWeek} DAYS/WK
+        </Text>
         <Text style={styles.title}>Your plan</Text>
         <Text style={styles.subtitle}>
           {completedCount} of {plan.workouts.length} workouts completed
@@ -40,26 +45,57 @@ export function HomeScreen({
               <View key={weekNum} style={styles.weekCard}>
                 <View style={styles.weekHeader}>
                   <Text style={styles.weekTitle}>Week {weekNum}</Text>
-                  <Text style={styles.weekMeta}>{weekDone} / 3 done</Text>
+                  <Text style={styles.weekMeta}>
+                    {weekDone} / {weekWorkouts.length} done
+                  </Text>
                 </View>
                 {weekWorkouts.map((w) => {
                   const done = completedIds.has(w.id)
+                  const skipped = Boolean(w.isSkipped) && !done
                   return (
-                    <Pressable
-                      key={w.id}
-                      style={styles.planRow}
-                      onPress={() => onStartWorkout(w)}
-                    >
-                      <View>
-                        <Text style={styles.planWorkoutTitle}>{w.title}</Text>
+                    <View key={w.id} style={styles.planRow}>
+                      <Pressable
+                        style={styles.planInfo}
+                        onPress={() => onStartWorkout(w)}
+                      >
+                        <Text
+                          style={[
+                            styles.planWorkoutTitle,
+                            skipped && styles.skippedTitle,
+                          ]}
+                        >
+                          {w.title}
+                        </Text>
                         <Text style={styles.planWorkoutMeta}>
+                          {w.scheduledDate ? `${formatFriendlyDate(w.scheduledDate)} · ` : ''}
                           {w.durationMinutes} min · {w.steps.length} steps
                         </Text>
+                      </Pressable>
+
+                      <View style={styles.rowActions}>
+                        {!done && (
+                          <Pressable
+                            style={styles.moveBtn}
+                            onPress={() => onManageWorkout(w)}
+                          >
+                            <Text style={styles.moveText}>
+                              {skipped ? 'Restore' : 'Move'}
+                            </Text>
+                          </Pressable>
+                        )}
+                        <Pressable onPress={() => onStartWorkout(w)}>
+                          <Text
+                            style={[
+                              styles.badge,
+                              done && styles.badgeDone,
+                              skipped && styles.badgeSkipped,
+                            ]}
+                          >
+                            {done ? 'Done' : skipped ? 'Skipped' : 'Start'}
+                          </Text>
+                        </Pressable>
                       </View>
-                      <Text style={[styles.badge, done && styles.badgeDone]}>
-                        {done ? 'Done' : 'Start'}
-                      </Text>
-                    </Pressable>
+                    </View>
                   )
                 })}
               </View>
@@ -72,13 +108,20 @@ export function HomeScreen({
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Text style={styles.eyebrow}>YOUR PLAN</Text>
+      <Text style={styles.eyebrow}>
+        {plan.planLabel.toUpperCase()} · {plan.daysPerWeek} DAYS/WK
+      </Text>
       <Text style={styles.title}>Today’s run</Text>
 
       {nextWorkout ? (
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
-            <Text style={styles.heroTag}>WEEK {nextWorkout.weekNumber} · WORKOUT {nextWorkout.workoutNumber}</Text>
+            <Text style={styles.heroTag}>
+              WEEK {nextWorkout.weekNumber} ·{' '}
+              {nextWorkout.scheduledDate
+                ? formatFriendlyDate(nextWorkout.scheduledDate).toUpperCase()
+                : `WORKOUT ${nextWorkout.workoutNumber}`}
+            </Text>
             <Text style={styles.heroDuration}>{nextWorkout.durationMinutes} min</Text>
           </View>
           <Text style={styles.heroWorkoutTitle}>{nextWorkout.title}</Text>
@@ -105,19 +148,28 @@ export function HomeScreen({
           <Pressable style={styles.cta} onPress={() => onStartWorkout(nextWorkout)}>
             <Text style={styles.ctaText}>Start workout</Text>
           </Pressable>
+
+          <Pressable
+            style={styles.rescheduleLink}
+            onPress={() => onManageWorkout(nextWorkout)}
+          >
+            <Text style={styles.rescheduleText}>Move to another day or skip</Text>
+          </Pressable>
         </View>
       ) : (
         <View style={styles.heroCard}>
-          <Text style={styles.heroWorkoutTitle}>5K Completed</Text>
+          <Text style={styles.heroWorkoutTitle}>{plan.planLabel} Completed</Text>
           <Text style={styles.heroSubtitle}>
-            You finished every workout in your 8-week plan.
+            You finished every workout in your {plan.weeksTotal}-week plan. Pick a new goal in Profile whenever you’re ready.
           </Text>
         </View>
       )}
 
       <View style={styles.progressBox}>
         <View style={styles.weekHeader}>
-          <Text style={styles.weekTitle}>Week {plan.currentWeek} of {plan.weeksTotal}</Text>
+          <Text style={styles.weekTitle}>
+            Week {plan.currentWeek} of {plan.weeksTotal}
+          </Text>
           <Text style={styles.weekMeta}>{completedCount} runs completed</Text>
         </View>
         <Text style={styles.coachNote}>
@@ -170,6 +222,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ctaText: { ...typography.body, fontWeight: '700', color: colors.textPrimary },
+  rescheduleLink: {
+    marginTop: spacing.sm,
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+  },
+  rescheduleText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textDecorationLine: 'underline',
+  },
   progressBox: {
     marginTop: spacing.md,
     backgroundColor: colors.surface,
@@ -198,9 +260,22 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    gap: spacing.sm,
   },
+  planInfo: { flex: 1 },
   planWorkoutTitle: { ...typography.body, fontWeight: '500', color: colors.textPrimary },
+  skippedTitle: { color: colors.textMuted, textDecorationLine: 'line-through' },
   planWorkoutMeta: { ...typography.caption, color: colors.textMuted },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  moveBtn: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.small,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  moveText: { ...typography.caption, color: colors.textMuted },
   badge: {
     ...typography.caption,
     backgroundColor: colors.accent,
@@ -213,5 +288,9 @@ const styles = StyleSheet.create({
   badgeDone: {
     backgroundColor: '#E5F3EC',
     color: colors.success,
+  },
+  badgeSkipped: {
+    backgroundColor: colors.background,
+    color: colors.textMuted,
   },
 })

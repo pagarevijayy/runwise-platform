@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { generateTrainingPlan } from '../../../api/src/planGenerator.ts'
+import { generateTrainingPlan, toIsoDate } from '../../../api/src/planGenerator.ts'
 import type {
   DistanceUnit,
   EffortRating,
@@ -7,6 +7,7 @@ import type {
   ProgressEntry,
   RunningLevel,
   WeekdayKey,
+  WorkoutOverride,
 } from '../../../api/src/types.ts'
 import { supabase } from './supabase'
 
@@ -23,27 +24,31 @@ export interface UserSetup {
   preferredDays: WeekdayKey[]
   voiceCues: boolean
   distanceUnit: DistanceUnit
+  planStartDate: string
 }
 
 export const DEFAULT_RUNNER_PREFS: Pick<
   UserSetup,
-  'daysPerWeek' | 'preferredDays' | 'voiceCues' | 'distanceUnit'
+  'daysPerWeek' | 'preferredDays' | 'voiceCues' | 'distanceUnit' | 'planStartDate'
 > = {
   daysPerWeek: 3,
   preferredDays: ['tue', 'thu', 'sat'],
   voiceCues: true,
   distanceUnit: 'km',
+  planStartDate: toIsoDate(),
 }
 
 export interface PersistedAppState {
   setup: UserSetup | null
   progress: ProgressEntry[]
+  overrides: Record<string, WorkoutOverride>
   hasActiveEntitlement: boolean
 }
 
 export const EMPTY_APP_STATE: PersistedAppState = {
   setup: null,
   progress: [],
+  overrides: {},
   hasActiveEntitlement: false,
 }
 
@@ -66,6 +71,7 @@ function normalizeSetup(raw: Partial<UserSetup> & { userId: string }): UserSetup
         : DEFAULT_RUNNER_PREFS.preferredDays,
     voiceCues: raw.voiceCues ?? true,
     distanceUnit: raw.distanceUnit === 'mi' ? 'mi' : 'km',
+    planStartDate: raw.planStartDate ?? toIsoDate(),
   }
 }
 
@@ -77,6 +83,7 @@ export async function loadLocalAppState(userId: string): Promise<PersistedAppSta
     return {
       setup: parsed.setup ? normalizeSetup(parsed.setup) : null,
       progress: Array.isArray(parsed.progress) ? parsed.progress : [],
+      overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
       hasActiveEntitlement: Boolean(parsed.hasActiveEntitlement),
     }
   } catch {
@@ -89,15 +96,15 @@ export async function saveLocalAppState(userId: string, state: PersistedAppState
 }
 
 /**
- * Hydrates the authenticated user's profile, progress logs, and entitlement
- * from Supabase, falling back to local cache if offline.
+ * Hydrates the authenticated user's profile, plan metadata, progress logs,
+ * workout overrides, and entitlement from Supabase, falling back to local cache.
  */
 export async function loadUserAppState(userId: string): Promise<PersistedAppState> {
   const cached = await loadLocalAppState(userId)
   if (!supabase) return cached
 
   try {
-    const [profileRes, progressRes, entitlementRes] = await Promise.all([
+    const [profileRes, planRes, progressRes, overridesRes, entitlementRes] = await Promise.all([
       supabase
         .from('profiles')
         .select(
@@ -106,10 +113,21 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
         .eq('id', userId)
         .maybeSingle(),
       supabase
+        .from('plans')
+        .select('start_date')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
         .from('progress_logs')
         .select('id, user_id, workout_id, workout_title, duration_minutes, status, effort, completed_at')
         .eq('user_id', userId)
         .order('completed_at', { ascending: false }),
+      supabase
+        .from('workout_overrides')
+        .select('workout_id, status, scheduled_date')
+        .eq('user_id', userId),
       supabase
         .from('entitlements')
         .select('status, valid_until')
@@ -129,6 +147,7 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
           preferredDays: profileRes.data.preferred_days as WeekdayKey[],
           voiceCues: profileRes.data.voice_cues ?? true,
           distanceUnit: (profileRes.data.distance_unit as DistanceUnit) ?? 'km',
+          planStartDate: planRes.data?.start_date ?? cached.setup?.planStartDate ?? toIsoDate(),
         })
       : cached.setup
 
@@ -145,6 +164,17 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
         }))
       : cached.progress
 
+    const overrides: Record<string, WorkoutOverride> = Array.isArray(overridesRes.data)
+      ? overridesRes.data.reduce<Record<string, WorkoutOverride>>((acc, row) => {
+          acc[row.workout_id] = {
+            workoutId: row.workout_id,
+            status: row.status === 'skipped' ? 'skipped' : 'scheduled',
+            scheduledDate: row.scheduled_date ?? undefined,
+          }
+          return acc
+        }, {})
+      : cached.overrides
+
     const entitlementValid =
       entitlementRes.data?.status === 'active' &&
       (!entitlementRes.data.valid_until ||
@@ -153,6 +183,7 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
     const hydrated: PersistedAppState = {
       setup,
       progress,
+      overrides,
       hasActiveEntitlement: Boolean(entitlementValid || cached.hasActiveEntitlement),
     }
 
@@ -180,16 +211,54 @@ export async function saveUserProfileToRemote(setup: UserSetup): Promise<void> {
     updated_at: new Date().toISOString(),
   })
 
-  const plan = generateTrainingPlan(setup.userId, setup.runningLevel, `plan-${setup.userId.slice(0, 8)}`)
+  const plan = generateTrainingPlan(setup.userId, setup.runningLevel, {
+    planId: `plan-${setup.goal}-${setup.userId.slice(0, 8)}`,
+    goal: setup.goal,
+    daysPerWeek: setup.daysPerWeek,
+    preferredDays: setup.preferredDays,
+    startDate: setup.planStartDate,
+  })
+
   await supabase.from('plans').upsert({
     id: plan.id,
     user_id: setup.userId,
     goal: plan.goal,
     running_level: plan.runningLevel,
+    days_per_week: plan.daysPerWeek,
+    start_date: plan.startDate,
     status: plan.status,
     current_week: plan.currentWeek,
     weeks_total: plan.weeksTotal,
   })
+}
+
+export async function saveWorkoutOverrideToRemote(
+  userId: string,
+  override: WorkoutOverride
+): Promise<void> {
+  if (!supabase) return
+  await supabase.from('workout_overrides').upsert(
+    {
+      user_id: userId,
+      workout_id: override.workoutId,
+      status: override.status,
+      scheduled_date: override.scheduledDate ?? null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,workout_id' }
+  )
+}
+
+export async function deleteWorkoutOverrideFromRemote(
+  userId: string,
+  workoutId: string
+): Promise<void> {
+  if (!supabase) return
+  await supabase
+    .from('workout_overrides')
+    .delete()
+    .eq('user_id', userId)
+    .eq('workout_id', workoutId)
 }
 
 export async function syncProgressToRemote(entry: ProgressEntry): Promise<void> {
