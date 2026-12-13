@@ -1,7 +1,8 @@
 import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { formatPaceRange } from '../../../api/src/paceZones.ts'
 import { formatFriendlyDate } from '../../../api/src/planGenerator.ts'
-import type { TrainingPlan, Workout } from '../../../api/src/types.ts'
+import type { DistanceUnit, TrainingPlan, Workout } from '../../../api/src/types.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   nextWorkout: Workout | null
   completedIds: Set<string>
   appleWatch: boolean
+  distanceUnit: DistanceUnit
   onStartWorkout: (workout: Workout) => void
   onManageWorkout: (workout: Workout) => void
 }
@@ -20,6 +22,7 @@ export function HomeScreen({
   nextWorkout,
   completedIds,
   appleWatch,
+  distanceUnit,
   onStartWorkout,
   onManageWorkout,
 }: Props) {
@@ -110,8 +113,15 @@ export function HomeScreen({
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>
         {plan.planLabel.toUpperCase()} · {plan.daysPerWeek} DAYS/WK
+        {plan.weeksToRace ? ` · ${plan.weeksToRace}W TO RACE` : ''}
       </Text>
       <Text style={styles.title}>Today’s run</Text>
+
+      {plan.coachAdjustment ? (
+        <View style={styles.coachBanner}>
+          <Text style={styles.coachBannerText}>{plan.coachAdjustment}</Text>
+        </View>
+      ) : null}
 
       {nextWorkout ? (
         <View style={styles.heroCard}>
@@ -125,19 +135,21 @@ export function HomeScreen({
             <Text style={styles.heroDuration}>{nextWorkout.durationMinutes} min</Text>
           </View>
           <Text style={styles.heroWorkoutTitle}>{nextWorkout.title}</Text>
-          <Text style={styles.heroSubtitle}>
-            Follow the audio and step cues. No guessing.
-          </Text>
+          <Text style={styles.heroSubtitle}>{nextWorkout.coachWhy}</Text>
 
           <View style={styles.stepPreview}>
-            {nextWorkout.steps.slice(0, 4).map((step, i) => (
-              <View key={step.id} style={styles.stepRow}>
-                <Text style={styles.stepIndex}>{i + 1}</Text>
-                <Text style={styles.stepLabel}>
-                  {step.label} — {step.durationMinutes} min
-                </Text>
-              </View>
-            ))}
+            {nextWorkout.steps.slice(0, 4).map((step, i) => {
+              const paceLabel = formatPaceRange(step.targetPaceRange, distanceUnit)
+              return (
+                <View key={step.id} style={styles.stepRow}>
+                  <Text style={styles.stepIndex}>{i + 1}</Text>
+                  <Text style={styles.stepLabel}>
+                    {step.label} — {step.durationMinutes} min
+                    {paceLabel ? ` (${paceLabel})` : ''}
+                  </Text>
+                </View>
+              )
+            })}
             {nextWorkout.steps.length > 4 && (
               <Text style={styles.moreSteps}>
                 + {nextWorkout.steps.length - 4} more steps
@@ -187,6 +199,13 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   eyebrow: { ...typography.caption, color: colors.textMuted, letterSpacing: 1 },
   title: { ...typography.h1, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.md },
+  coachBanner: {
+    backgroundColor: '#E5F3EC',
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  coachBannerText: { ...typography.caption, color: colors.success, fontWeight: '600' },
   subtitle: { ...typography.body, color: colors.textMuted, marginBottom: spacing.md },
   heroCard: {
     backgroundColor: colors.surface,

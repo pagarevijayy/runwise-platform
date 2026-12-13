@@ -69,6 +69,10 @@ export function ProfileScreen({
   const [preferredDays, setPreferredDays] = useState<WeekdayKey[]>(setup.preferredDays)
   const [voiceCues, setVoiceCues] = useState<boolean>(setup.voiceCues)
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>(setup.distanceUnit)
+  const [benchmark5kMins, setBenchmark5kMins] = useState<string>(
+    setup.benchmark5kSeconds ? String(Math.round(setup.benchmark5kSeconds / 60)) : ''
+  )
+  const [targetRaceDate, setTargetRaceDate] = useState<string>(setup.targetRaceDate ?? '')
 
   useEffect(() => {
     if (!visible) return
@@ -80,6 +84,10 @@ export function ProfileScreen({
     setPreferredDays(setup.preferredDays)
     setVoiceCues(setup.voiceCues)
     setDistanceUnit(setup.distanceUnit)
+    setBenchmark5kMins(
+      setup.benchmark5kSeconds ? String(Math.round(setup.benchmark5kSeconds / 60)) : ''
+    )
+    setTargetRaceDate(setup.targetRaceDate ?? '')
   }, [visible, setup])
 
   function toggleWeekday(day: WeekdayKey) {
@@ -92,6 +100,15 @@ export function ProfileScreen({
   }
 
   function handleSave() {
+    const parsedMins = Number(benchmark5kMins.trim())
+    const benchmark5kSeconds =
+      Number.isFinite(parsedMins) && parsedMins >= 12 && parsedMins <= 90
+        ? Math.round(parsedMins * 60)
+        : undefined
+    const cleanRaceDate = /^\d{4}-\d{2}-\d{2}$/.test(targetRaceDate.trim())
+      ? targetRaceDate.trim()
+      : undefined
+
     onSave({
       ...setup,
       name: name.trim() || undefined,
@@ -102,6 +119,8 @@ export function ProfileScreen({
       preferredDays,
       voiceCues,
       distanceUnit,
+      benchmark5kSeconds,
+      targetRaceDate: cleanRaceDate,
     })
     onClose()
   }
@@ -197,6 +216,26 @@ export function ProfileScreen({
                 )
               })}
             </View>
+
+            <Text style={[styles.fieldLabel, styles.topGap]}>Recent 5K time (optional, min)</Text>
+            <TextInput
+              style={styles.input}
+              value={benchmark5kMins}
+              onChangeText={setBenchmark5kMins}
+              placeholder="e.g. 32 (leave blank for beginner talk-test)"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+            />
+
+            <Text style={[styles.fieldLabel, styles.topGap]}>Target race date (optional, YYYY-MM-DD)</Text>
+            <TextInput
+              style={styles.input}
+              value={targetRaceDate}
+              onChangeText={setTargetRaceDate}
+              placeholder="2027-02-15"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+            />
           </View>
 
           <Text style={styles.sectionLabel}>Coaching & device</Text>

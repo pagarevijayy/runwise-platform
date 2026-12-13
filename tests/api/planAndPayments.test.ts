@@ -106,3 +106,81 @@ test('MockUpiAdapter generates INR UPI intent order and verifies', async () => {
   const verify = await adapter.verifyPayment({ orderId: order.orderId, paymentId: 'pay_mock_1' })
   assert.equal(verify.verified, true)
 })
+
+test('periodized plan gives distinct daily stimuli, deload week, and race finale', () => {
+  const plan = generateTrainingPlan('u1', 'cant_run', {
+    goal: 'first_5k',
+    daysPerWeek: 3,
+    benchmark5kSeconds: 1800, // 30:00 5K
+    startDate: '2026-12-14',
+    targetRaceDate: '2027-02-08',
+  })
+
+  // Distinct Day 1 vs Day 2 vs Day 3 titles & session types
+  assert.notEqual(plan.workouts[0].title, plan.workouts[1].title)
+  assert.equal(plan.workouts[0].sessionType, 'easy')
+  assert.equal(plan.workouts[1].sessionType, 'quality')
+  assert.equal(plan.workouts[2].sessionType, 'long')
+
+  // Benchmark attaches pace target to run steps
+  const firstRunStep = plan.workouts[0].steps.find((st) => st.type === 'run')
+  assert.ok(firstRunStep?.targetPaceRange)
+
+  // Week 4 is recovery/deload and final workout is race
+  const week4Day1 = plan.workouts.find((w) => w.weekNumber === 4 && w.workoutNumber === 1)
+  assert.equal(week4Day1?.title, 'Recovery Base')
+  const lastWorkout = plan.workouts[plan.workouts.length - 1]
+  assert.equal(lastWorkout.sessionType, 'race')
+  assert.ok((plan.weeksToRace ?? 0) >= 8)
+})
+
+test('closed-loop adaptation eases off after hard runs and progresses after easy runs', () => {
+  const base = generateTrainingPlan('u1', 'cant_run', { goal: 'faster_5k' })
+  const baseDur = base.workouts[0].durationMinutes
+
+  const eased = generateTrainingPlan('u1', 'cant_run', {
+    goal: 'faster_5k',
+    progressLogs: [
+      {
+        id: '1',
+        userId: 'u1',
+        completedAt: '2026-12-12T06:00:00Z',
+        workoutId: 'other-1',
+        workoutTitle: 'Run 1',
+        durationMinutes: 25,
+        status: 'completed',
+        effort: 'hard',
+      },
+      {
+        id: '2',
+        userId: 'u1',
+        completedAt: '2026-12-10T06:00:00Z',
+        workoutId: 'other-2',
+        workoutTitle: 'Run 2',
+        durationMinutes: 25,
+        status: 'completed',
+        effort: 'hard',
+      },
+    ],
+  })
+  assert.equal(eased.adaptationMode, 'ease_off')
+  assert.ok(eased.coachAdjustment?.includes('15%'))
+  assert.ok(eased.workouts[2].durationMinutes < base.workouts[2].durationMinutes)
+
+  const progressed = generateTrainingPlan('u1', '5k_plus', {
+    goal: 'faster_5k',
+    benchmark5kSeconds: 1500,
+    progressLogs: [1, 2, 3].map((n) => ({
+      id: String(n),
+      userId: 'u1',
+      completedAt: `2026-12-1${n}T06:00:00Z`,
+      workoutId: `other-${n}`,
+      workoutTitle: `Run ${n}`,
+      durationMinutes: 25,
+      status: 'completed',
+      effort: 'easy',
+    })),
+  })
+  assert.equal(progressed.adaptationMode, 'progress')
+  assert.ok(progressed.coachAdjustment?.includes('Easy'))
+})

@@ -110,9 +110,12 @@ export default function App() {
       daysPerWeek: appState.setup.daysPerWeek,
       preferredDays: appState.setup.preferredDays,
       startDate: appState.setup.planStartDate,
+      targetRaceDate: appState.setup.targetRaceDate,
+      benchmark5kSeconds: appState.setup.benchmark5kSeconds,
+      progressLogs: appState.progress,
       overrides: appState.overrides,
     })
-  }, [appState.setup, appState.overrides])
+  }, [appState.setup, appState.progress, appState.overrides])
 
   const completedIds = useMemo(
     () => new Set(appState.progress.map((entry) => entry.workoutId)),
@@ -324,6 +327,7 @@ export default function App() {
                 nextWorkout={nextWorkout}
                 completedIds={completedIds}
                 appleWatch={appState.setup.appleWatch}
+                distanceUnit={appState.setup.distanceUnit}
                 onStartWorkout={handleStartWorkout}
                 onManageWorkout={(w) => setManagingWorkout(w)}
               />

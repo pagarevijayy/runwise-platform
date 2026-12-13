@@ -26,6 +26,8 @@ export interface UserSetup {
   voiceCues: boolean
   distanceUnit: DistanceUnit
   planStartDate: string
+  benchmark5kSeconds?: number
+  targetRaceDate?: string
 }
 
 export const DEFAULT_RUNNER_PREFS: Pick<
@@ -73,6 +75,9 @@ function normalizeSetup(raw: Partial<UserSetup> & { userId: string }): UserSetup
     voiceCues: raw.voiceCues ?? true,
     distanceUnit: raw.distanceUnit === 'mi' ? 'mi' : 'km',
     planStartDate: raw.planStartDate ?? toIsoDate(),
+    benchmark5kSeconds:
+      typeof raw.benchmark5kSeconds === 'number' ? raw.benchmark5kSeconds : undefined,
+    targetRaceDate: raw.targetRaceDate || undefined,
   }
 }
 
@@ -109,7 +114,7 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
       supabase
         .from('profiles')
         .select(
-          'id, email, name, running_level, goal, apple_watch, days_per_week, preferred_days, voice_cues, distance_unit'
+          'id, email, name, running_level, goal, apple_watch, days_per_week, preferred_days, voice_cues, distance_unit, benchmark_5k_seconds, target_race_date'
         )
         .eq('id', userId)
         .maybeSingle(),
@@ -151,6 +156,11 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
           voiceCues: profileRes.data.voice_cues ?? true,
           distanceUnit: (profileRes.data.distance_unit as DistanceUnit) ?? 'km',
           planStartDate: planRes.data?.start_date ?? cached.setup?.planStartDate ?? toIsoDate(),
+          benchmark5kSeconds:
+            typeof profileRes.data.benchmark_5k_seconds === 'number'
+              ? profileRes.data.benchmark_5k_seconds
+              : undefined,
+          targetRaceDate: profileRes.data.target_race_date ?? undefined,
         })
       : cached.setup
 
@@ -217,6 +227,8 @@ export async function saveUserProfileToRemote(setup: UserSetup): Promise<void> {
     preferred_days: setup.preferredDays,
     voice_cues: setup.voiceCues,
     distance_unit: setup.distanceUnit,
+    benchmark_5k_seconds: setup.benchmark5kSeconds ?? null,
+    target_race_date: setup.targetRaceDate ?? null,
     updated_at: new Date().toISOString(),
   })
 
@@ -226,6 +238,8 @@ export async function saveUserProfileToRemote(setup: UserSetup): Promise<void> {
     daysPerWeek: setup.daysPerWeek,
     preferredDays: setup.preferredDays,
     startDate: setup.planStartDate,
+    targetRaceDate: setup.targetRaceDate,
+    benchmark5kSeconds: setup.benchmark5kSeconds,
   })
 
   await supabase.from('plans').upsert({
@@ -235,6 +249,7 @@ export async function saveUserProfileToRemote(setup: UserSetup): Promise<void> {
     running_level: plan.runningLevel,
     days_per_week: plan.daysPerWeek,
     start_date: plan.startDate,
+    target_race_date: setup.targetRaceDate ?? null,
     status: plan.status,
     current_week: plan.currentWeek,
     weeks_total: plan.weeksTotal,

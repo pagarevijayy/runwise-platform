@@ -12,6 +12,7 @@ import {
   formatPace,
   type GpsTrackState,
 } from '../../../api/src/gpsMetrics.ts'
+import { formatPaceRange } from '../../../api/src/paceZones.ts'
 import type {
   DistanceUnit,
   EffortRating,
@@ -338,8 +339,13 @@ export function WorkoutScreen({
         </Text>
         <Text style={styles.stepTitle}>{current?.label ?? 'Easy Run'}</Text>
         <Text style={styles.timer}>{formatClock(timerState.stepRemainingSeconds)}</Text>
+        {current?.targetPaceRange ? (
+          <Text style={styles.targetPace}>
+            Target pace: {formatPaceRange(current.targetPaceRange, distanceUnit)}
+          </Text>
+        ) : null}
         <Text style={styles.cueNote}>
-          {current?.note ?? (current?.type === 'run' ? 'Time to run' : 'Follow the plan.')}
+          {current?.note ?? current?.effortCue ?? (current?.type === 'run' ? 'Time to run' : 'Follow the plan.')}
         </Text>
       </View>
 
@@ -421,6 +427,12 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   cueNote: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  targetPace: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.success,
+    marginBottom: spacing.xs,
+  },
   metricsRow: { flexDirection: 'row', gap: spacing.sm },
   metricPill: {
     flex: 1,

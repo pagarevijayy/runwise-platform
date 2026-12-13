@@ -11,11 +11,25 @@ export type PlanStatus = 'active' | 'completed' | 'paused'
 
 export type StepType = 'walk' | 'run' | 'recover'
 
+export type PaceZone = 'walk' | 'easy' | 'long' | 'steady' | 'tempo' | 'interval'
+
+export type SessionType = 'easy' | 'quality' | 'long' | 'recovery' | 'race'
+
+export type AdaptationMode = 'steady' | 'ease_off' | 'progress'
+
+export interface PaceRange {
+  minSecPerKm: number
+  maxSecPerKm: number
+}
+
 export interface WorkoutStep {
   id: string
   type: StepType
   label: string
   durationMinutes: number
+  zone?: PaceZone
+  targetPaceRange?: PaceRange
+  effortCue?: string
   note?: string
 }
 
@@ -31,6 +45,8 @@ export interface Workout {
   weekNumber: number
   workoutNumber: number
   title: string
+  sessionType: SessionType
+  coachWhy: string
   durationMinutes: number
   steps: WorkoutStep[]
   scheduledDate?: string
@@ -45,6 +61,10 @@ export interface TrainingPlan {
   runningLevel: RunningLevel
   daysPerWeek: 2 | 3 | 4
   startDate: string
+  targetRaceDate?: string
+  weeksToRace?: number
+  adaptationMode: AdaptationMode
+  coachAdjustment?: string
   status: PlanStatus
   currentWeek: number
   weeksTotal: number

@@ -5,7 +5,7 @@ Guide the user through a walk/run workout with clear next-step cues.
 
 ## Layout
 - Workout header (`Back`, `Today's run`, `GPS on / GPS off` toggle, `Voice on / Muted` toggle)
-- Current step card (step progress, step label, `mm:ss` countdown timer, cue note)
+- Current step card (step progress, step label, `mm:ss` countdown timer, target pace range when calibrated, effort/cue note)
 - Optional live outdoor GPS metrics card (`Distance` and `Avg pace` in `km` or `mi` when GPS is enabled)
 - Next step preview (`Next: <label> (<duration> min)` or `Final step`)
 - `Pause` / `Resume` and `Next step` controls

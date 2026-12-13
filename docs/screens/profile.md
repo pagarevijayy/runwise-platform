@@ -6,7 +6,7 @@ Allow runners to edit their account, training level, goal, weekly cadence, prefe
 ## Layout
 - Header (`Profile` + `Done`) opened from the top-right initials button
 - Account card (editable `Name`, signed-in `Email`)
-- Training plan card (`Current level`, `Goal`, `Runs per week` 2/3/4, `Preferred run days` Mon–Sun)
+- Training plan card (`Current level`, `Goal`, `Runs per week` 2/3/4, `Preferred run days` Mon–Sun, optional `Recent 5K time (min)`, optional `Target race date`)
 - Coaching & device card (`Watch setup`, `Voice cues`, `Distance unit` km/mi)
 - Membership card (current tier + UPI upgrade CTA when enabled)
 - `Save changes` CTA and `Sign out` action

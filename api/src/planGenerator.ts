@@ -1,6 +1,15 @@
+import {
+  ZONE_EFFORT_CUES,
+  computeZonePaceRange,
+  resolveBenchmark5kSeconds,
+} from './paceZones.ts'
 import type {
+  AdaptationMode,
   GoalOption,
+  PaceZone,
+  ProgressEntry,
   RunningLevel,
+  SessionType,
   TrainingPlan,
   WeekdayKey,
   Workout,
@@ -8,13 +17,21 @@ import type {
   WorkoutStep,
 } from './types.ts'
 
-type StepSpec = Omit<WorkoutStep, 'id'>
+type StepSpec = Omit<WorkoutStep, 'id' | 'targetPaceRange' | 'effortCue'> & {
+  zone: PaceZone
+}
+
+interface DaySessionTemplate {
+  title: string
+  sessionType: SessionType
+  coachWhy: string
+  steps: StepSpec[]
+}
 
 interface WeekTemplate {
   week: number
-  titlePrefix: string
-  steps: StepSpec[]
-  dayVariations?: Array<{ title: string; steps: StepSpec[] }>
+  isDeload?: boolean
+  days: [DaySessionTemplate, DaySessionTemplate, DaySessionTemplate]
 }
 
 interface PlanDefinition {
@@ -22,165 +39,279 @@ interface PlanDefinition {
   weeks: WeekTemplate[]
 }
 
-const FIRST_5K_WEEKS: WeekTemplate[] = [
-  {
-    week: 1,
-    titlePrefix: 'First Steps',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5, note: 'Easy walking to get moving.' },
-      { type: 'run', label: 'Easy Run', durationMinutes: 2, note: 'Run at a comfortable, conversational pace.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2, note: 'Recover and get ready for the next effort.' },
-      { type: 'run', label: 'Easy Run', durationMinutes: 2, note: 'Comfortable pace — don’t push.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 2 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5, note: 'Bring your breathing back down and finish easy.' },
-    ],
-  },
-  {
-    week: 2,
-    titlePrefix: 'Finding Rhythm',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5, note: 'Relaxed start.' },
-      { type: 'run', label: 'Easy Run', durationMinutes: 3, note: 'Keep shoulders loose.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 3 },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 3 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 3,
-    titlePrefix: 'Getting Stronger',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 4, note: 'Conversational pace.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 1 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 5 },
-      { type: 'recover', label: 'Walk', durationMinutes: 1 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 6 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 4,
-    titlePrefix: 'Steady Stride',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 6, note: 'Breathe rhythmically.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 8 },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 6 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 5,
-    titlePrefix: 'Building Endurance',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 10, note: 'Keep the effort easy.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 10 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 6,
-    titlePrefix: 'Longer Blocks',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 14, note: 'Hold back early so you finish strong.' },
-      { type: 'recover', label: 'Walk', durationMinutes: 2 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 10 },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 7,
-    titlePrefix: 'Continuous Run',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 25, note: 'One steady, comfortable run.' },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-  {
-    week: 8,
-    titlePrefix: 'Your First 5K',
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 30, note: 'You built up to this. Enjoy every minute.' },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-  },
-]
+const s = (
+  type: WorkoutStep['type'],
+  label: string,
+  durationMinutes: number,
+  zone: PaceZone,
+  note?: string
+): StepSpec => ({ type, label, durationMinutes, zone, note })
 
-const RETURN_TO_RUNNING_WEEKS: WeekTemplate[] = [1, 2, 3, 4, 5, 6].map((week) => {
-  const runMins = [3, 5, 8, 12, 18, 25][week - 1]
-  const intervals = week <= 3
+function buildWalkRunWeek(
+  week: number,
+  titles: [string, string, string],
+  runBlocks: [number[], number[], number[]],
+  whys: [string, string, string],
+  opts: { isDeload?: boolean; finalIsRace?: boolean } = {}
+): WeekTemplate {
+  const mkSteps = (runs: number[], walkRecover: number, zone: PaceZone): StepSpec[] => {
+    const out: StepSpec[] = [s('walk', 'Warm-up Walk', 5, 'walk', 'Easy walking to wake up your legs.')]
+    runs.forEach((mins, idx) => {
+      out.push(
+        s(
+          'run',
+          zone === 'steady' ? 'Steady Stride' : 'Easy Run',
+          mins,
+          zone,
+          idx === 0 ? 'Relaxed cadence — stay conversational.' : undefined
+        )
+      )
+      if (idx < runs.length - 1 && walkRecover > 0) {
+        out.push(s('recover', 'Walk', walkRecover, 'walk', 'Catch your breath before the next effort.'))
+      }
+    })
+    out.push(s('walk', 'Cooldown Walk', 5, 'walk', 'Bring your breathing down smoothly.'))
+    return out
+  }
+
   return {
     week,
-    titlePrefix: ['Gentle Start', 'Easy Rhythm', 'Steady Rebuild', 'Confidence Run', 'Flow State', 'Back in Stride'][week - 1],
-    steps: intervals
-      ? [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: runMins, note: 'Stay relaxed and pain-free.' },
-          { type: 'recover', label: 'Walk', durationMinutes: 2 },
-          { type: 'run', label: 'Easy Run', durationMinutes: runMins },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-        ]
-      : [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: runMins, note: 'Smooth, comfortable effort.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-        ],
+    isDeload: opts.isDeload,
+    days: [
+      {
+        title: titles[0],
+        sessionType: 'easy',
+        coachWhy: whys[0],
+        steps: mkSteps(runBlocks[0], week <= 2 ? 2 : 1, 'easy'),
+      },
+      {
+        title: titles[1],
+        sessionType: 'quality',
+        coachWhy: whys[1],
+        steps: mkSteps(runBlocks[1], week <= 3 ? 2 : 1, week >= 5 ? 'steady' : 'easy'),
+      },
+      {
+        title: titles[2],
+        sessionType: opts.finalIsRace ? 'race' : 'long',
+        coachWhy: whys[2],
+        steps: mkSteps(runBlocks[2], week <= 3 ? 2 : 1, opts.finalIsRace ? 'steady' : 'long'),
+      },
+    ],
   }
-})
+}
+
+const FIRST_5K_WEEKS: WeekTemplate[] = [
+  buildWalkRunWeek(
+    1,
+    ['First Steps', 'Rhythm & Strides', 'Endurance Builder'],
+    [[2, 2, 2], [2, 3, 2], [2, 3, 3, 2]],
+    [
+      'Introduce gentle run/walk intervals with zero pressure on pace.',
+      'Slightly longer middle block teaches relaxed breathing.',
+      'Build weekend time on feet while staying completely comfortable.',
+    ]
+  ),
+  buildWalkRunWeek(
+    2,
+    ['Finding Rhythm', 'Steady Cadence', 'Weekend Stamina'],
+    [[3, 3, 3], [3, 4, 3], [4, 4, 4]],
+    [
+      'Consolidate 3-minute easy run blocks cleanly.',
+      'Practice holding light, quick steps through the middle rep.',
+      'Extend total aerobic time on feet for joint adaptation.',
+    ]
+  ),
+  buildWalkRunWeek(
+    3,
+    ['Getting Stronger', 'Bridge Intervals', 'Long Walk/Run'],
+    [[4, 5, 6], [5, 5, 5], [6, 6, 5]],
+    [
+      'Step up run duration smoothly while keeping recovery walks.',
+      'Hold consistent pacing across three balanced efforts.',
+      'Longest cumulative run minutes so far — keep effort easy.',
+    ]
+  ),
+  buildWalkRunWeek(
+    4,
+    ['Recovery Base', 'Light Strides', 'Easy Aerobic'],
+    [[4, 4, 4], [5, 5], [6, 6]],
+    [
+      'Deload week: ~25% lighter load so tendons and shins adapt.',
+      'Keep legs fresh with short, relaxed efforts.',
+      'Finish recovery week feeling bouncy, not tired.',
+    ],
+    { isDeload: true }
+  ),
+  buildWalkRunWeek(
+    5,
+    ['Building Endurance', 'Continuous Bridge', 'Stamina Run'],
+    [[10, 10], [12, 8], [14, 8]],
+    [
+      'Transition to two longer continuous blocks.',
+      'Build mental comfort running past 10 minutes nonstop.',
+      'Long aerobic stimulus — hold back early.',
+    ]
+  ),
+  buildWalkRunWeek(
+    6,
+    ['Longer Blocks', 'Negative Split Focus', 'Peak Aerobic'],
+    [[14, 10], [18, 5], [22]],
+    [
+      'Push continuous running close to 15 minutes.',
+      'Finish the shorter second rep feeling strong.',
+      'First 22-minute continuous run milestone.',
+    ]
+  ),
+  buildWalkRunWeek(
+    7,
+    ['Continuous Run', 'Controlled Steady', 'Dress Rehearsal'],
+    [[25], [20], [28]],
+    [
+      'Build confidence holding 25 minutes smoothly.',
+      'Mid-week aerobic maintenance without fatigue.',
+      'Peak endurance effort before race-week taper.',
+    ]
+  ),
+  buildWalkRunWeek(
+    8,
+    ['Taper Shakeout', 'Sharpener', 'Your First 5K'],
+    [[15], [12], [30]],
+    [
+      'Short shakeout to keep legs crisp during taper week.',
+      'Brief light effort — save energy for goal day.',
+      'Goal day: start relaxed and enjoy completing your first 5K.',
+    ],
+    { finalIsRace: true }
+  ),
+]
+
+const RETURN_TO_RUNNING_WEEKS: WeekTemplate[] = [
+  buildWalkRunWeek(
+    1,
+    ['Gentle Start', 'Cadence Check', 'Easy Time on Feet'],
+    [[3, 3, 3], [4, 4], [5, 5]],
+    [
+      'Wake up running mechanics gently with plenty of walking.',
+      'Focus on quiet footstrikes and relaxed posture.',
+      'Gradual aerobic rebuild without soreness.',
+    ]
+  ),
+  buildWalkRunWeek(
+    2,
+    ['Easy Rhythm', 'Aerobic Strides', 'Stamina Rebuild'],
+    [[5, 5], [6, 6], [8, 6]],
+    [
+      'Two smooth 5-minute blocks at talk-test pace.',
+      'Keep shoulders dropped and breathing rhythmic.',
+      'Extend endurance smoothly.',
+    ]
+  ),
+  buildWalkRunWeek(
+    3,
+    ['Steady Rebuild', 'Continuous 15', 'Weekend Endurance'],
+    [[10, 8], [15], [18]],
+    [
+      'Step back into longer continuous running.',
+      'First 15-minute nonstop rebuild run.',
+      'Build aerobic durability cleanly.',
+    ]
+  ),
+  buildWalkRunWeek(
+    4,
+    ['Recovery Flush', 'Easy Shakeout', 'Light Long Run'],
+    [[10], [12], [15]],
+    [
+      'Planned deload week to absorb the first 3 weeks safely.',
+      'Keep effort strictly easy.',
+      'Stay fresh heading into the final two weeks.',
+    ],
+    { isDeload: true }
+  ),
+  buildWalkRunWeek(
+    5,
+    ['Flow State', 'Steady Rhythm', 'Long Aerobic'],
+    [[20], [18], [24]],
+    [
+      '20 minutes continuous at comfortable aerobic effort.',
+      'Controlled mid-week rhythm.',
+      'Longest rebuild run of the block.',
+    ]
+  ),
+  buildWalkRunWeek(
+    6,
+    ['Taper Easy', 'Pre-Goal Shakeout', 'Back in Stride 5K'],
+    [[15], [12], [30]],
+    [
+      'Light legs to start taper week.',
+      'Short tune-up before your 30-minute benchmark.',
+      'You’re back — run smooth and finish smiling.',
+    ],
+    { finalIsRace: true }
+  ),
+]
 
 const FASTER_5K_WEEKS: WeekTemplate[] = Array.from({ length: 8 }, (_, idx) => {
   const week = idx + 1
-  const easyMins = 20 + Math.min(week, 5) * 2
-  const fastMins = 2 + Math.floor(week / 3)
-  const tempoMins = 8 + week
-  const longMins = 28 + week * 2
+  const isDeload = week === 4
+  const isFinal = week === 8
+  const easyMins = isDeload ? 18 : isFinal ? 16 : 20 + Math.min(week, 5) * 2
+  const fastMins = isDeload ? 2 : 2 + Math.floor(week / 3)
+  const tempoMins = isDeload ? 6 : isFinal ? 8 : 8 + week
+  const longMins = isDeload ? 24 : isFinal ? 25 : 28 + week * 2
+
   return {
     week,
-    titlePrefix: `Speed & Tempo · W${week}`,
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: easyMins, note: 'Conversational aerobic base.' },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-    dayVariations: [
+    isDeload,
+    days: [
       {
-        title: 'Intervals',
+        title: isDeload ? 'Recovery Easy' : 'Intervals',
+        sessionType: isDeload ? 'recovery' : 'quality',
+        coachWhy: isDeload
+          ? 'Deload week: lower speed stress so your legs bounce back faster.'
+          : 'Controlled fast repeats raise top-end 5K speed without sprinting.',
+        steps: isDeload
+          ? [
+              s('walk', 'Warm-up Walk', 5, 'walk'),
+              s('run', 'Easy Run', easyMins, 'easy', 'Strictly relaxed recovery pace.'),
+              s('walk', 'Cooldown Walk', 5, 'walk'),
+            ]
+          : [
+              s('walk', 'Warm-up Walk', 5, 'walk'),
+              s('run', 'Interval Effort', fastMins, 'interval', 'Quick turnover, tall posture.'),
+              s('recover', 'Walk', 2, 'walk'),
+              s('run', 'Interval Effort', fastMins, 'interval'),
+              s('recover', 'Walk', 2, 'walk'),
+              s('run', 'Interval Effort', fastMins, 'interval'),
+              s('walk', 'Cooldown Walk', 5, 'walk'),
+            ],
+      },
+      {
+        title: isFinal ? 'Taper Tempo' : 'Tempo Run',
+        sessionType: 'quality',
+        coachWhy: 'Builds lactate clearance so goal 5K pace feels sustainable.',
         steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Steady Stride', durationMinutes: fastMins, note: 'Controlled fast effort — not a sprint.' },
-          { type: 'recover', label: 'Walk', durationMinutes: 2 },
-          { type: 'run', label: 'Steady Stride', durationMinutes: fastMins },
-          { type: 'recover', label: 'Walk', durationMinutes: 2 },
-          { type: 'run', label: 'Steady Stride', durationMinutes: fastMins },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
+          s('walk', 'Warm-up Walk', 5, 'walk'),
+          s('run', 'Easy Run', 5, 'easy'),
+          s('run', 'Tempo Effort', tempoMins, 'tempo', 'Comfortably hard — short phrases only.'),
+          s('walk', 'Cooldown Walk', 5, 'walk'),
         ],
       },
       {
-        title: 'Tempo Run',
+        title: isFinal ? '5K Time Trial' : isDeload ? 'Easy Long Run' : 'Long Easy Run',
+        sessionType: isFinal ? 'race' : 'long',
+        coachWhy: isFinal
+          ? 'Goal day: start controlled for km 1 and finish strong.'
+          : 'Aerobic stamina makes the last kilometer of a 5K feel lighter.',
         steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: 5 },
-          { type: 'run', label: 'Tempo Effort', durationMinutes: tempoMins, note: 'Comfortably hard — short sentences only.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-        ],
-      },
-      {
-        title: 'Long Easy Run',
-        steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: longMins, note: 'Keep pace easy to build stamina.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
+          s('walk', 'Warm-up Walk', 5, 'walk'),
+          s(
+            'run',
+            isFinal ? '5K Goal Run' : 'Long Easy Run',
+            longMins,
+            isFinal ? 'tempo' : 'long',
+            isFinal ? 'Hold strong rhythm — trust your training.' : 'Keep pace relaxed for endurance.'
+          ),
+          s('walk', 'Cooldown Walk', 5, 'walk'),
         ],
       },
     ],
@@ -189,40 +320,55 @@ const FASTER_5K_WEEKS: WeekTemplate[] = Array.from({ length: 8 }, (_, idx) => {
 
 const FIRST_10K_WEEKS: WeekTemplate[] = Array.from({ length: 10 }, (_, idx) => {
   const week = idx + 1
-  const midRun = 20 + Math.min(week, 6) * 2
-  const longRun = 28 + week * 3
+  const isDeload = week === 4 || week === 8
+  const isFinal = week === 10
+  const midRun = isDeload ? 20 : isFinal ? 18 : 22 + Math.min(week, 6) * 2
+  const steadyMins = isDeload ? 6 : 8 + Math.floor(week / 2)
+  const longRun = isDeload ? 30 : isFinal ? 60 : 30 + week * 3
+
   return {
     week,
-    titlePrefix: week === 10 ? '10K Finish' : `10K Base · W${week}`,
-    steps: [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: midRun },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ],
-    dayVariations: [
+    isDeload,
+    days: [
       {
-        title: 'Easy Aerobic',
+        title: isDeload ? 'Recovery Base' : 'Easy Aerobic',
+        sessionType: isDeload ? 'recovery' : 'easy',
+        coachWhy: isDeload
+          ? 'Scheduled recovery week: cut volume ~20% to absorb endurance gains.'
+          : 'Consistent easy kilometers build capillaries and tendon resilience.',
         steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: midRun, note: 'Relaxed conversational pace.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
+          s('walk', 'Warm-up Walk', 5, 'walk'),
+          s('run', 'Easy Run', midRun, 'easy', 'Conversational pace throughout.'),
+          s('walk', 'Cooldown Walk', 5, 'walk'),
         ],
       },
       {
-        title: 'Progressive Run',
+        title: isFinal ? 'Taper Strides' : 'Progressive Run',
+        sessionType: 'quality',
+        coachWhy: 'Teaches your legs to close strongly when already slightly fatigued.',
         steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: 15 },
-          { type: 'run', label: 'Steady Run', durationMinutes: 8 + Math.floor(week / 2), note: 'Finish slightly stronger than you started.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
+          s('walk', 'Warm-up Walk', 5, 'walk'),
+          s('run', 'Easy Run', isFinal ? 12 : 15, 'easy'),
+          s('run', 'Steady Run', steadyMins, 'steady', 'Dial pace up smoothly in the second half.'),
+          s('walk', 'Cooldown Walk', 5, 'walk'),
         ],
       },
       {
-        title: week === 10 ? 'Your First 10K' : 'Long Run',
+        title: isFinal ? 'Your First 10K' : isDeload ? 'Short Long Run' : 'Long Run',
+        sessionType: isFinal ? 'race' : 'long',
+        coachWhy: isFinal
+          ? 'Goal day: start conservatively for the first 3 km and enjoy your 10K.'
+          : 'Weekly endurance anchor to safely extend your comfortable distance.',
         steps: [
-          { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-          { type: 'run', label: 'Easy Run', durationMinutes: longRun, note: week === 10 ? 'Steady pace all the way to 10K.' : 'Time on feet — keep it easy.' },
-          { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
+          s('walk', 'Warm-up Walk', 5, 'walk'),
+          s(
+            'run',
+            isFinal ? '10K Goal Run' : 'Long Run',
+            longRun,
+            isFinal ? 'steady' : 'long',
+            isFinal ? 'Steady pace all the way to 10K.' : 'Time on feet — keep it easy.'
+          ),
+          s('walk', 'Cooldown Walk', 5, 'walk'),
         ],
       },
     ],
@@ -272,7 +418,7 @@ function addDaysIso(isoDate: string, days: number): string {
 function getMondayOffset(isoDate: string): number {
   const [y, m, d] = isoDate.split('-').map(Number)
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1))
-  const utcDay = dt.getUTCDay() // 0 = Sun, 1 = Mon ... 6 = Sat
+  const utcDay = dt.getUTCDay()
   return utcDay === 0 ? 6 : utcDay - 1
 }
 
@@ -287,7 +433,7 @@ function resolveWeeklyOffsets(daysPerWeek: 2 | 3 | 4, preferredDays: WeekdayKey[
     return sorted.slice(0, daysPerWeek)
   }
 
-  const defaults = [1, 3, 5, 6] // Tue, Thu, Sat, Sun
+  const defaults = [1, 3, 5, 6]
   for (const d of defaults) {
     if (!sorted.includes(d)) sorted.push(d)
     if (sorted.length >= daysPerWeek) break
@@ -295,41 +441,113 @@ function resolveWeeklyOffsets(daysPerWeek: 2 | 3 | 4, preferredDays: WeekdayKey[
   return sorted.sort((a, b) => a - b).slice(0, daysPerWeek)
 }
 
+export interface CoachingAdaptation {
+  mode: AdaptationMode
+  volumeFactor: number
+  paceOffsetSecPerKm: number
+  coachAdjustment?: string
+}
+
+/**
+ * Evaluates recent effort check-ins and skipped workouts to adapt upcoming sessions.
+ */
+export function computeCoachingAdaptation(
+  progressLogs: ProgressEntry[] = [],
+  overrides: Record<string, WorkoutOverride> = {},
+  goal: GoalOption = 'first_5k',
+  runningLevel: RunningLevel = 'cant_run'
+): CoachingAdaptation {
+  const recentRuns = progressLogs.slice(0, 3)
+  const hardCount = recentRuns.filter((r) => r.effort === 'hard').length
+  const easyCount = recentRuns.filter((r) => r.effort === 'easy').length
+  const skippedCount = Object.values(overrides).filter((o) => o.status === 'skipped').length
+
+  if (hardCount >= 2 || skippedCount >= 2) {
+    return {
+      mode: 'ease_off',
+      volumeFactor: 0.85,
+      paceOffsetSecPerKm: 15,
+      coachAdjustment:
+        hardCount >= 2
+          ? 'Dialed back upcoming run load ~15% based on your recent Hard check-ins so you recover strong.'
+          : 'Kept upcoming load lighter after skipped sessions so you ease back in safely.',
+    }
+  }
+
+  if (
+    recentRuns.length >= 3 &&
+    easyCount === 3 &&
+    (goal === 'faster_5k' || goal === 'first_10k' || runningLevel !== 'cant_run')
+  ) {
+    return {
+      mode: 'progress',
+      volumeFactor: 1,
+      paceOffsetSecPerKm: -10,
+      coachAdjustment:
+        'Your last 3 runs felt Easy — nudged pace targets slightly quicker.',
+    }
+  }
+
+  return {
+    mode: 'steady',
+    volumeFactor: 1,
+    paceOffsetSecPerKm: 0,
+  }
+}
+
 function buildWorkout(
   planId: string,
   template: WeekTemplate,
   workoutNumber: number,
   scheduledDate: string,
-  override?: WorkoutOverride
+  override: WorkoutOverride | undefined,
+  benchmark5kSeconds: number | undefined,
+  adaptation: CoachingAdaptation,
+  isCompleted: boolean
 ): Workout {
   const id = `${planId}-w${template.week}-d${workoutNumber}`
 
-  let title: string
-  let rawSteps: StepSpec[]
+  const session: DaySessionTemplate =
+    workoutNumber === 4
+      ? {
+          title: 'Recovery Flush',
+          sessionType: 'recovery',
+          coachWhy: 'Gentle 4th-day shakeout adds aerobic volume with minimal fatigue.',
+          steps: [
+            s('walk', 'Warm-up Walk', 5, 'walk'),
+            s('run', 'Easy Run', 12, 'easy', 'Super light — slower than you think.'),
+            s('walk', 'Cooldown Walk', 5, 'walk'),
+          ],
+        }
+      : template.days[workoutNumber - 1] ?? template.days[0]
 
-  if (template.dayVariations && template.dayVariations[workoutNumber - 1]) {
-    const variation = template.dayVariations[workoutNumber - 1]
-    title = variation.title
-    rawSteps = variation.steps
-  } else if (workoutNumber === 4) {
-    title = 'Recovery Easy Run'
-    rawSteps = [
-      { type: 'walk', label: 'Warm-up Walk', durationMinutes: 5 },
-      { type: 'run', label: 'Easy Run', durationMinutes: 10, note: 'Extra gentle aerobic session.' },
-      { type: 'walk', label: 'Cooldown Walk', durationMinutes: 5 },
-    ]
-  } else {
-    title =
-      workoutNumber === 1
-        ? template.titlePrefix
-        : `${template.titlePrefix} · Day ${workoutNumber}`
-    rawSteps = template.steps
-  }
+  // Only scale upcoming uncompleted runs when ease_off adaptation is active
+  const scaleRuns = !isCompleted && adaptation.volumeFactor < 1
 
-  const steps: WorkoutStep[] = rawSteps.map((step, index) => ({
-    ...step,
-    id: `${id}-s${index + 1}`,
-  }))
+  const steps: WorkoutStep[] = session.steps.map((step, index) => {
+    const durationMinutes =
+      scaleRuns && step.type === 'run'
+        ? Math.max(1, Math.round(step.durationMinutes * adaptation.volumeFactor))
+        : step.durationMinutes
+
+    const targetPaceRange = computeZonePaceRange(
+      step.zone,
+      benchmark5kSeconds,
+      adaptation.paceOffsetSecPerKm
+    )
+
+    return {
+      id: `${id}-s${index + 1}`,
+      type: step.type,
+      label: step.label,
+      durationMinutes,
+      zone: step.zone,
+      targetPaceRange,
+      effortCue: ZONE_EFFORT_CUES[step.zone],
+      note: step.note,
+    }
+  })
+
   const durationMinutes = steps.reduce((sum, step) => sum + step.durationMinutes, 0)
 
   return {
@@ -337,7 +555,9 @@ function buildWorkout(
     planId,
     weekNumber: template.week,
     workoutNumber,
-    title,
+    title: session.title,
+    sessionType: session.sessionType,
+    coachWhy: session.coachWhy,
     durationMinutes,
     steps,
     scheduledDate: override?.scheduledDate ?? scheduledDate,
@@ -351,12 +571,14 @@ export interface PlanOptions {
   daysPerWeek?: 2 | 3 | 4
   preferredDays?: WeekdayKey[]
   startDate?: string
+  targetRaceDate?: string
+  benchmark5kSeconds?: number
+  progressLogs?: ProgressEntry[]
   overrides?: Record<string, WorkoutOverride>
 }
 
 /**
- * Generates a deterministic, calendar-aware training plan tailored to goal,
- * starting ability, preferred weekdays, and schedule overrides.
+ * Generates a periodized, pace-calibrated, adaptive training plan.
  */
 export function generateTrainingPlan(
   userId: string,
@@ -373,6 +595,15 @@ export function generateTrainingPlan(
   const preferredDays = opts.preferredDays ?? ['tue', 'thu', 'sat']
   const startDate = opts.startDate ?? toIsoDate()
   const overrides = opts.overrides ?? {}
+  const progressLogs = opts.progressLogs ?? []
+  const completedIds = new Set(progressLogs.map((p) => p.workoutId))
+
+  const benchmark5kSeconds = resolveBenchmark5kSeconds(
+    opts.benchmark5kSeconds,
+    progressLogs,
+    runningLevel
+  )
+  const adaptation = computeCoachingAdaptation(progressLogs, overrides, goal, runningLevel)
 
   const weeksTotal = definition.weeks.length
   const rawStartWeek =
@@ -384,6 +615,15 @@ export function generateTrainingPlan(
   const weekStartMonday = addDaysIso(startDate, -getMondayOffset(startDate))
   const weeklyOffsets = resolveWeeklyOffsets(daysPerWeek, preferredDays)
 
+  let weeksToRace: number | undefined
+  if (opts.targetRaceDate) {
+    const startMs = Date.parse(`${startDate}T00:00:00Z`)
+    const raceMs = Date.parse(`${opts.targetRaceDate}T00:00:00Z`)
+    if (!Number.isNaN(startMs) && !Number.isNaN(raceMs) && raceMs >= startMs) {
+      weeksToRace = Math.max(1, Math.ceil((raceMs - startMs) / (7 * 86_400_000)))
+    }
+  }
+
   const workouts: Workout[] = []
   for (const template of definition.weeks) {
     const relativeWeekIndex = Math.max(0, template.week - currentWeek)
@@ -391,7 +631,18 @@ export function generateTrainingPlan(
       const dayOffset = weeklyOffsets[day - 1] ?? (day - 1) * 2
       const scheduledDate = addDaysIso(weekStartMonday, relativeWeekIndex * 7 + dayOffset)
       const id = `${planId}-w${template.week}-d${day}`
-      workouts.push(buildWorkout(planId, template, day, scheduledDate, overrides[id]))
+      workouts.push(
+        buildWorkout(
+          planId,
+          template,
+          day,
+          scheduledDate,
+          overrides[id],
+          benchmark5kSeconds,
+          adaptation,
+          completedIds.has(id)
+        )
+      )
     }
   }
 
@@ -403,6 +654,10 @@ export function generateTrainingPlan(
     runningLevel,
     daysPerWeek,
     startDate,
+    targetRaceDate: opts.targetRaceDate,
+    weeksToRace,
+    adaptationMode: adaptation.mode,
+    coachAdjustment: adaptation.coachAdjustment,
     status: 'active',
     currentWeek,
     weeksTotal,
@@ -438,7 +693,7 @@ export function getAvailableRescheduleDates(fromIsoDate = toIsoDate()): Array<{
 
   return Array.from({ length: 7 }, (_, offset) => {
     const isoDate = addDaysIso(fromIsoDate, offset)
-    const [y, m, d] = isoDate.split('-').map(Number)
+    const [, m, d] = isoDate.split('-').map(Number)
     const dayName = dayNames[getMondayOffset(isoDate)]
     const monthLabel = months[(m || 1) - 1]
     const prefix = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : dayName

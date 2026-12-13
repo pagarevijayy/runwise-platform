@@ -4,6 +4,8 @@
   "weekNumber": 1,
   "workoutNumber": 1,
   "title": "string",
+  "sessionType": "easy | quality | long | recovery | race",
+  "coachWhy": "string",
   "durationMinutes": 20,
   "scheduledDate": "YYYY-MM-DD (optional)",
   "isSkipped": "boolean (optional)",
@@ -13,6 +15,9 @@
       "type": "walk | run | recover",
       "label": "string",
       "durationMinutes": 5,
+      "zone": "walk | easy | long | steady | tempo | interval (optional)",
+      "targetPaceRange": { "minSecPerKm": "number", "maxSecPerKm": "number" },
+      "effortCue": "string (optional)",
       "note": "string (optional)"
     }
   ]
