@@ -26,3 +26,4 @@
 - Added `__DEV__`-only `Simulate GPS run` helper (`buildDemoParkLoopGpsState`) in `WorkoutScreen` for desk testing of GPS distance, pace, and route previews.
 - Phase A (Smart Running Engine): Applied `006_coaching_engine.sql`, added `paceZones.ts`, upgraded `planGenerator.ts` with unique daily sessions, Week 4/8 deload & final-week race taper, target race countdown, and closed-loop `progress_logs` effort adaptation surfaced in `HomeScreen`, `WorkoutScreen`, and `ProfileScreen`.
 - Phase B (Runna-Grade Workout & Progress UX): Added `WorkoutStepTimeline`, `WorkoutDetailModal`, `M–S` weekly calendar strip (`getWeekCalendarStrip`) on `Today`, weekly volume trend bars (`buildWeeklyVolumeBars`) on `Progress`, and live per-km/mile split audio + cooldown-guarded rolling pace-zone nudges in `WorkoutScreen`.
+- Added in-app `List | Calendar` Month Grid view (`PlanCalendar`, `getPlanMonths`, `getMonthCalendarCells`) inside the `Plan` tab.

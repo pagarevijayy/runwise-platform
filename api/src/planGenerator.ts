@@ -803,4 +803,124 @@ export function buildWeeklyVolumeBars(entries: ProgressEntry[]): WeeklyVolumeBar
     .slice(-5)
 }
 
+export interface PlanMonthDescriptor {
+  year: number
+  monthZeroIndexed: number
+  label: string
+}
+
+export interface MonthCalendarCell {
+  key: string
+  isoDate?: string
+  dayOfMonth?: number
+  isToday: boolean
+  isTargetRaceDate: boolean
+  status: 'empty' | 'completed' | 'scheduled' | 'quality' | 'race' | 'skipped' | 'rest'
+  workout?: Workout
+}
+
+export function getPlanMonths(plan: TrainingPlan): PlanMonthDescriptor[] {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ]
+  const seen = new Map<string, PlanMonthDescriptor>()
+
+  const addDate = (iso?: string) => {
+    if (!iso) return
+    const [y, m] = iso.split('-').map(Number)
+    if (!y || !m) return
+    const monthZeroIndexed = m - 1
+    const key = `${y}-${String(m).padStart(2, '0')}`
+    if (!seen.has(key)) {
+      seen.set(key, {
+        year: y,
+        monthZeroIndexed,
+        label: `${months[monthZeroIndexed]} ${y}`,
+      })
+    }
+  }
+
+  for (const w of plan.workouts) addDate(w.scheduledDate)
+  addDate(plan.targetRaceDate)
+
+  return Array.from(seen.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, v]) => v)
+}
+
+/**
+ * Generates Monday-aligned 7-column calendar cells for a given month.
+ */
+export function getMonthCalendarCells(
+  plan: TrainingPlan,
+  completedIds: Set<string>,
+  year: number,
+  monthZeroIndexed: number,
+  todayIso = toIsoDate()
+): MonthCalendarCell[] {
+  const firstDayIso = toIsoDate(new Date(Date.UTC(year, monthZeroIndexed, 1)))
+  const leadingEmpty = getMondayOffset(firstDayIso)
+  const daysInMonth = new Date(Date.UTC(year, monthZeroIndexed + 1, 0)).getUTCDate()
+
+  const workoutsByDate = new Map<string, Workout[]>()
+  for (const w of plan.workouts) {
+    if (!w.scheduledDate) continue
+    const existing = workoutsByDate.get(w.scheduledDate) ?? []
+    existing.push(w)
+    workoutsByDate.set(w.scheduledDate, existing)
+  }
+
+  const cells: MonthCalendarCell[] = []
+  for (let i = 0; i < leadingEmpty; i += 1) {
+    cells.push({
+      key: `empty-${year}-${monthZeroIndexed}-${i}`,
+      isToday: false,
+      isTargetRaceDate: false,
+      status: 'empty',
+    })
+  }
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const isoDate = toIsoDate(new Date(Date.UTC(year, monthZeroIndexed, day)))
+    const dayWorkouts = workoutsByDate.get(isoDate) ?? []
+    const primary =
+      dayWorkouts.find((w) => !completedIds.has(w.id) && !w.isSkipped) ?? dayWorkouts[0]
+    const isTargetRaceDate = plan.targetRaceDate === isoDate
+
+    let status: MonthCalendarCell['status'] = 'rest'
+    if (primary) {
+      if (completedIds.has(primary.id)) status = 'completed'
+      else if (primary.isSkipped) status = 'skipped'
+      else if (primary.sessionType === 'race' || isTargetRaceDate) status = 'race'
+      else if (primary.sessionType === 'quality') status = 'quality'
+      else status = 'scheduled'
+    } else if (isTargetRaceDate) {
+      status = 'race'
+    }
+
+    cells.push({
+      key: isoDate,
+      isoDate,
+      dayOfMonth: day,
+      isToday: isoDate === todayIso,
+      isTargetRaceDate,
+      status,
+      workout: primary,
+    })
+  }
+
+  return cells
+}
+
 export { ALL_WEEKDAYS_ORDERED }

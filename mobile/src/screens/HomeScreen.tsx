@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatPaceRange } from '../../../api/src/paceZones.ts'
 import { formatFriendlyDate, getWeekCalendarStrip } from '../../../api/src/planGenerator.ts'
 import type { DistanceUnit, TrainingPlan, Workout } from '../../../api/src/types.ts'
+import { PlanCalendar } from '../components/PlanCalendar'
 import { WorkoutStepTimeline } from '../components/WorkoutStepTimeline'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
@@ -29,6 +30,7 @@ export function HomeScreen({
   onOpenDetail,
   onManageWorkout,
 }: Props) {
+  const [planView, setPlanView] = useState<'list' | 'calendar'>('list')
   const completedCount = completedIds.size
   const weekStrip = getWeekCalendarStrip(plan, completedIds)
 
@@ -44,7 +46,36 @@ export function HomeScreen({
           {completedCount} of {plan.workouts.length} workouts completed
         </Text>
 
-        <View style={styles.stack}>
+        <View style={styles.viewTabs}>
+          {(
+            [
+              { id: 'list', label: 'List' },
+              { id: 'calendar', label: 'Calendar' },
+            ] as const
+          ).map((item) => {
+            const active = planView === item.id
+            return (
+              <Pressable
+                key={item.id}
+                style={[styles.viewTab, active && styles.viewTabActive]}
+                onPress={() => setPlanView(item.id)}
+              >
+                <Text style={[styles.viewTabText, active && styles.viewTabTextActive]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+
+        {planView === 'calendar' ? (
+          <PlanCalendar
+            plan={plan}
+            completedIds={completedIds}
+            onSelectWorkout={onOpenDetail}
+          />
+        ) : (
+          <View style={styles.stack}>
           {weeks.map((weekNum) => {
             const weekWorkouts = plan.workouts.filter((w) => w.weekNumber === weekNum)
             const weekDone = weekWorkouts.filter((w) => completedIds.has(w.id)).length
@@ -109,6 +140,7 @@ export function HomeScreen({
             )
           })}
         </View>
+        )}
       </ScrollView>
     )
   }
@@ -349,6 +381,24 @@ const styles = StyleSheet.create({
   weekTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   weekMeta: { ...typography.caption, color: colors.textMuted },
   coachNote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
+  viewTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  viewTab: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    borderRadius: radius.small,
+  },
+  viewTabActive: { backgroundColor: colors.accent },
+  viewTabText: { ...typography.caption, color: colors.textMuted },
+  viewTabTextActive: { color: colors.textPrimary, fontWeight: '700' },
   stack: { gap: spacing.md },
   weekCard: {
     backgroundColor: colors.surface,

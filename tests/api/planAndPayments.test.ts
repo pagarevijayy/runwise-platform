@@ -5,7 +5,9 @@ import {
   formatFriendlyDate,
   generateTrainingPlan,
   getAvailableRescheduleDates,
+  getMonthCalendarCells,
   getNextWorkout,
+  getPlanMonths,
   getWeekCalendarStrip,
 } from '../../api/src/planGenerator.ts'
 import {
@@ -224,4 +226,31 @@ test('getWeekCalendarStrip and buildWeeklyVolumeBars summarize weekly activity',
   assert.equal(bars.length, 1)
   assert.equal(bars[0].totalMinutes, 44)
   assert.equal(bars[0].totalMeters, 4700)
+})
+
+test('getPlanMonths and getMonthCalendarCells align Monday-first grid with workout statuses', () => {
+  const plan = generateTrainingPlan('u1', 'cant_run', {
+    goal: 'first_5k',
+    daysPerWeek: 3,
+    preferredDays: ['tue', 'thu', 'sat'],
+    startDate: '2026-12-14', // Monday
+    targetRaceDate: '2027-02-06',
+  })
+
+  const months = getPlanMonths(plan)
+  assert.ok(months.length >= 2)
+  assert.equal(months[0].year, 2026)
+  assert.equal(months[0].monthZeroIndexed, 11) // December
+
+  const completed = new Set([plan.workouts[0].id]) // Dec 15 (Tue)
+  const cells = getMonthCalendarCells(plan, completed, 2026, 11, '2026-12-17')
+  // Dec 1, 2026 is Tuesday -> 1 leading Monday empty cell + 31 days = 32 cells
+  assert.equal(cells[0].status, 'empty')
+  assert.equal(cells.length, 32)
+
+  const dec15 = cells.find((c) => c.isoDate === '2026-12-15')
+  const dec17 = cells.find((c) => c.isoDate === '2026-12-17')
+  assert.equal(dec15?.status, 'completed')
+  assert.equal(dec17?.isToday, true)
+  assert.equal(dec17?.status, 'quality')
 })
