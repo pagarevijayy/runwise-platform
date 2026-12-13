@@ -8,5 +8,6 @@
   "status": "completed",
   "effort": "easy | just_right | hard (optional)",
   "distanceMeters": "integer (optional)",
-  "avgPaceSecPerKm": "integer (optional)"
+  "avgPaceSecPerKm": "integer (optional)",
+  "routePoints": [{ "lat": "number", "lng": "number" }]
 }

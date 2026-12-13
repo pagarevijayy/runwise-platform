@@ -6,4 +6,4 @@
 - **Live Razorpay UPI Checkout:** Configure `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` in Supabase Secrets, deploy `payments-create-order` & `payments-verify`, and test live ₹149/month UPI conversion by toggling `feature_flags.payments = true`.
 - **External Beta Distribution:** Build via `eas build --platform ios` / **TestFlight** (and Android APK) for external testers beyond Expo Go.
 - **Apple Watch Hardware Integration (`watch/`):** Attach the SwiftUI Watch target after `npx expo prebuild --platform ios` and verify `WatchConnectivity` sync + wrist haptics on physical hardware.
-- **Health & Ecosystem (Post-Beta):** Apple Health / Health Connect sync and optional Strava workout export.
+- **Health, Maps & Ecosystem (Post-Beta / EAS Build):** Upgrade `RoutePreview` to interactive `expo-maps` + background `expo-task-manager` GPS, wire `@kingstinct/react-native-healthkit` / `react-native-health-connect` into `healthSync.ts`, and add optional Strava workout export.

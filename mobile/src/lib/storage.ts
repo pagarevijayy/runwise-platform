@@ -5,6 +5,7 @@ import type {
   EffortRating,
   GoalOption,
   ProgressEntry,
+  RoutePoint,
   RunningLevel,
   WeekdayKey,
   WorkoutOverride,
@@ -122,7 +123,7 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
       supabase
         .from('progress_logs')
         .select(
-          'id, user_id, workout_id, workout_title, duration_minutes, status, effort, distance_meters, avg_pace_sec_per_km, completed_at'
+          'id, user_id, workout_id, workout_title, duration_minutes, status, effort, distance_meters, avg_pace_sec_per_km, route_points, completed_at'
         )
         .eq('user_id', userId)
         .order('completed_at', { ascending: false }),
@@ -165,6 +166,9 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
           distanceMeters: typeof row.distance_meters === 'number' ? row.distance_meters : undefined,
           avgPaceSecPerKm:
             typeof row.avg_pace_sec_per_km === 'number' ? row.avg_pace_sec_per_km : undefined,
+          routePoints: Array.isArray(row.route_points)
+            ? (row.route_points as RoutePoint[])
+            : undefined,
           completedAt: row.completed_at,
         }))
       : cached.progress
@@ -280,6 +284,7 @@ export async function syncProgressToRemote(entry: ProgressEntry): Promise<void> 
     effort: entry.effort ?? null,
     distance_meters: entry.distanceMeters ?? null,
     avg_pace_sec_per_km: entry.avgPaceSecPerKm ?? null,
+    route_points: entry.routePoints ?? null,
     completed_at: entry.completedAt,
   })
 }

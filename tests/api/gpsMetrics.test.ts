@@ -7,6 +7,7 @@ import {
   formatDistance,
   formatPace,
   haversineMeters,
+  normalizeRouteToSvgPoints,
 } from '../../api/src/gpsMetrics.ts'
 
 test('haversineMeters computes realistic outdoor distance', () => {
@@ -75,4 +76,23 @@ test('pace and distance formatting support km and mi', () => {
   assert.equal(formatPace(pace, 'km'), '6:00 /km')
   assert.equal(formatPace(undefined, 'km'), '--:-- /km')
   assert.equal(computeAvgPaceSecPerKm(20, 30), undefined)
+})
+
+test('normalizeRouteToSvgPoints projects route points inside SVG bounds', () => {
+  const empty = normalizeRouteToSvgPoints([{ lat: 19.076, lng: 72.8777 }], 200, 100)
+  assert.equal(empty.pointsAttr, '')
+
+  const svg = normalizeRouteToSvgPoints(
+    [
+      { lat: 19.076, lng: 72.877 },
+      { lat: 19.078, lng: 72.879 },
+      { lat: 19.08, lng: 72.878 },
+    ],
+    200,
+    100,
+    10
+  )
+  assert.ok(svg.pointsAttr.split(' ').length === 3)
+  assert.ok(svg.start && svg.start.x >= 10 && svg.start.x <= 190)
+  assert.ok(svg.end && svg.end.y >= 10 && svg.end.y <= 90)
 })

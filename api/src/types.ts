@@ -57,6 +57,11 @@ export type DistanceUnit = 'km' | 'mi'
 
 export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
+export interface RoutePoint {
+  lat: number
+  lng: number
+}
+
 export interface ProgressEntry {
   id: string
   userId: string
@@ -68,6 +73,7 @@ export interface ProgressEntry {
   effort?: EffortRating
   distanceMeters?: number
   avgPaceSecPerKm?: number
+  routePoints?: RoutePoint[]
 }
 
 export type PaymentProviderName = 'razorpay' | 'mock'

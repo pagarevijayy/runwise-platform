@@ -9,7 +9,7 @@ Guide the user through a walk/run workout with clear next-step cues.
 - Optional live outdoor GPS metrics card (`Distance` and `Avg pace` in `km` or `mi` when GPS is enabled)
 - Next step preview (`Next: <label> (<duration> min)` or `Final step`)
 - `Pause` / `Resume` and `Next step` controls
-- Completion card with optional distance/pace summary, 1-tap effort check-in (`Easy`, `Just right`, `Hard`), and `Finish` CTA (full-screen without bottom tab bar during active workout)
+- Completion card with `RoutePreview` map (when GPS route recorded), distance/pace summary, 1-tap effort check-in (`Easy`, `Just right`, `Hard`), and `Finish` CTA (full-screen without bottom tab bar during active workout)
 
 ## Copy
 - Title: "Today's run"

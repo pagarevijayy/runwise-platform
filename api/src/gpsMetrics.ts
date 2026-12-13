@@ -1,4 +1,4 @@
-import type { DistanceUnit } from './types.ts'
+import type { DistanceUnit, RoutePoint } from './types.ts'
 
 export interface GpsSample {
   latitude: number
@@ -11,17 +11,20 @@ export interface GpsTrackState {
   totalMeters: number
   lastSample: GpsSample | null
   sampleCount: number
+  routePoints: RoutePoint[]
 }
 
 const EARTH_RADIUS_METERS = 6_371_000
 const MAX_ACCEPTABLE_ACCURACY_METERS = 35
 const MIN_STEP_METERS = 3
 const MAX_RUNNING_SPEED_MPS = 10
+const MAX_STORED_ROUTE_POINTS = 300
 
 export const INITIAL_GPS_STATE: GpsTrackState = {
   totalMeters: 0,
   lastSample: null,
   sampleCount: 0,
+  routePoints: [],
 }
 
 export function haversineMeters(
@@ -40,6 +43,17 @@ export function haversineMeters(
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+function downsamplePoints(points: RoutePoint[], maxPoints: number): RoutePoint[] {
+  if (points.length <= maxPoints) return points
+  const step = (points.length - 1) / (maxPoints - 1)
+  const result: RoutePoint[] = []
+  for (let i = 0; i < maxPoints - 1; i += 1) {
+    result.push(points[Math.round(i * step)])
+  }
+  result.push(points[points.length - 1])
+  return result
+}
+
 /**
  * Accumulates a GPS location fix while filtering indoor drift and impossible spikes.
  */
@@ -52,11 +66,14 @@ export function accumulateGpsSample(state: GpsTrackState, sample: GpsSample): Gp
     return state
   }
 
+  const nextPoint: RoutePoint = { lat: sample.latitude, lng: sample.longitude }
+
   if (!state.lastSample) {
     return {
       totalMeters: state.totalMeters,
       lastSample: sample,
       sampleCount: 1,
+      routePoints: [nextPoint],
     }
   }
 
@@ -71,10 +88,72 @@ export function accumulateGpsSample(state: GpsTrackState, sample: GpsSample): Gp
     return state
   }
 
+  const nextRoute = downsamplePoints(
+    [...state.routePoints, nextPoint],
+    MAX_STORED_ROUTE_POINTS
+  )
+
   return {
     totalMeters: state.totalMeters + deltaMeters,
     lastSample: sample,
     sampleCount: state.sampleCount + 1,
+    routePoints: nextRoute,
+  }
+}
+
+export interface ProjectedRouteSvg {
+  pointsAttr: string
+  start?: { x: number; y: number }
+  end?: { x: number; y: number }
+}
+
+/**
+ * Projects GPS latitude/longitude points into aspect-accurate SVG coordinates.
+ */
+export function normalizeRouteToSvgPoints(
+  points: RoutePoint[],
+  width: number,
+  height: number,
+  padding = 10
+): ProjectedRouteSvg {
+  if (points.length < 2) return { pointsAttr: '' }
+
+  const avgLat = points.reduce((sum, p) => sum + p.lat, 0) / points.length
+  const cosLat = Math.max(0.1, Math.cos((avgLat * Math.PI) / 180))
+
+  const projected = points.map((p) => ({ x: p.lng * cosLat, y: -p.lat }))
+  const xs = projected.map((p) => p.x)
+  const ys = projected.map((p) => p.y)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+
+  const spanX = maxX - minX
+  const spanY = maxY - minY
+  const usableW = Math.max(1, width - padding * 2)
+  const usableH = Math.max(1, height - padding * 2)
+  const scale =
+    spanX === 0 && spanY === 0
+      ? 1
+      : spanX === 0
+      ? usableH / spanY
+      : spanY === 0
+      ? usableW / spanX
+      : Math.min(usableW / spanX, usableH / spanY)
+
+  const offsetX = padding + (usableW - spanX * scale) / 2
+  const offsetY = padding + (usableH - spanY * scale) / 2
+
+  const coords = projected.map((p) => ({
+    x: Number((offsetX + (p.x - minX) * scale).toFixed(1)),
+    y: Number((offsetY + (p.y - minY) * scale).toFixed(1)),
+  }))
+
+  return {
+    pointsAttr: coords.map((c) => `${c.x},${c.y}`).join(' '),
+    start: coords[0],
+    end: coords[coords.length - 1],
   }
 }
 

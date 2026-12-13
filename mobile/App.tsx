@@ -213,6 +213,7 @@ export default function App() {
       effort,
       distanceMeters: metrics?.distanceMeters,
       avgPaceSecPerKm: metrics?.avgPaceSecPerKm,
+      routePoints: metrics?.routePoints,
     }
     const updated: PersistedAppState = {
       ...appState,

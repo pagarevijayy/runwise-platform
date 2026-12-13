@@ -11,7 +11,14 @@ import {
   formatPace,
   type GpsTrackState,
 } from '../../../api/src/gpsMetrics.ts'
-import type { DistanceUnit, EffortRating, Workout, WorkoutStep } from '../../../api/src/types.ts'
+import type {
+  DistanceUnit,
+  EffortRating,
+  RoutePoint,
+  Workout,
+  WorkoutStep,
+} from '../../../api/src/types.ts'
+import { RoutePreview } from '../components/RoutePreview'
 import {
   createInitialWorkoutState,
   getCurrentAndNextStep,
@@ -33,6 +40,7 @@ const EFFORT_OPTIONS: Array<{ value: EffortRating; label: string }> = [
 export interface WorkoutCompletionMetrics {
   distanceMeters?: number
   avgPaceSecPerKm?: number
+  routePoints?: RoutePoint[]
 }
 
 interface Props {
@@ -236,6 +244,10 @@ export function WorkoutScreen({
             You completed {workout.durationMinutes} minutes. Every run counts.
           </Text>
 
+          {gpsState.routePoints.length >= 2 ? (
+            <RoutePreview points={gpsState.routePoints} width={260} height={110} />
+          ) : null}
+
           {roundedDistanceMeters ? (
             <View style={styles.metricsRow}>
               <View style={styles.metricPill}>
@@ -273,6 +285,7 @@ export function WorkoutScreen({
               onComplete(workout, effort, {
                 distanceMeters: roundedDistanceMeters,
                 avgPaceSecPerKm,
+                routePoints: gpsState.routePoints.length >= 2 ? gpsState.routePoints : undefined,
               })
             }
           >

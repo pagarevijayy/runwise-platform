@@ -1,7 +1,10 @@
-import React from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatDistance, formatPace } from '../../../api/src/gpsMetrics.ts'
 import type { DistanceUnit, EffortRating, ProgressEntry } from '../../../api/src/types.ts'
+import { RoutePreview } from '../components/RoutePreview'
+import { getHealthSyncStatus } from '../lib/healthSync'
+import { RunDetailModal } from './RunDetailModal'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
 const EFFORT_LABELS: Record<EffortRating, string> = {
@@ -23,8 +26,10 @@ export function ProgressScreen({
   paymentsEnabled,
   distanceUnit = 'km',
 }: Props) {
+  const [selectedEntry, setSelectedEntry] = useState<ProgressEntry | null>(null)
   const totalMinutes = entries.reduce((sum, item) => sum + item.durationMinutes, 0)
   const totalMeters = entries.reduce((sum, item) => sum + (item.distanceMeters ?? 0), 0)
+  const health = getHealthSyncStatus()
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -66,26 +71,52 @@ export function ProgressScreen({
         </View>
       ) : (
         <View style={styles.list}>
-          {entries.map((entry) => (
-            <View key={entry.id} style={styles.historyRow}>
-              <View style={styles.historyInfo}>
-                <Text style={styles.historyTitle}>{entry.workoutTitle}</Text>
-                <Text style={styles.historyDate}>
-                  {new Date(entry.completedAt).toLocaleDateString()}
-                  {entry.effort ? ` · ${EFFORT_LABELS[entry.effort]}` : ''}
-                  {entry.distanceMeters
-                    ? ` · ${formatDistance(entry.distanceMeters, distanceUnit)}`
-                    : ''}
-                  {entry.avgPaceSecPerKm
-                    ? ` (${formatPace(entry.avgPaceSecPerKm, distanceUnit)})`
-                    : ''}
-                </Text>
-              </View>
-              <Text style={styles.historyDuration}>{entry.durationMinutes} min</Text>
-            </View>
-          ))}
+          {entries.map((entry) => {
+            const hasRoute = Array.isArray(entry.routePoints) && entry.routePoints.length >= 2
+            return (
+              <Pressable
+                key={entry.id}
+                style={styles.historyRow}
+                onPress={() => setSelectedEntry(entry)}
+              >
+                <View style={styles.historyTop}>
+                  <View style={styles.historyInfo}>
+                    <Text style={styles.historyTitle}>{entry.workoutTitle}</Text>
+                    <Text style={styles.historyDate}>
+                      {new Date(entry.completedAt).toLocaleDateString()}
+                      {entry.effort ? ` · ${EFFORT_LABELS[entry.effort]}` : ''}
+                      {entry.distanceMeters
+                        ? ` · ${formatDistance(entry.distanceMeters, distanceUnit)}`
+                        : ''}
+                      {entry.avgPaceSecPerKm
+                        ? ` (${formatPace(entry.avgPaceSecPerKm, distanceUnit)})`
+                        : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.historyDuration}>{entry.durationMinutes} min</Text>
+                </View>
+
+                {hasRoute ? (
+                  <View style={styles.miniMapWrap}>
+                    <RoutePreview points={entry.routePoints!} width={270} height={84} />
+                  </View>
+                ) : null}
+              </Pressable>
+            )
+          })}
         </View>
       )}
+
+      <View style={styles.healthFooter}>
+        <Text style={styles.healthTitle}>{health.platformLabel}</Text>
+        <Text style={styles.healthBody}>{health.summary}</Text>
+      </View>
+
+      <RunDetailModal
+        entry={selectedEntry}
+        distanceUnit={distanceUnit}
+        onClose={() => setSelectedEntry(null)}
+      />
     </ScrollView>
   )
 }
@@ -138,6 +169,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  historyTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -147,4 +181,15 @@ const styles = StyleSheet.create({
   historyTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   historyDate: { ...typography.caption, color: colors.textMuted },
   historyDuration: { ...typography.caption, fontWeight: '700', color: colors.success },
+  miniMapWrap: { alignItems: 'center' },
+  healthFooter: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  healthTitle: { ...typography.caption, fontWeight: '700', color: colors.textPrimary },
+  healthBody: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
 })
