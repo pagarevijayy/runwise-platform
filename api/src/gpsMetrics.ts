@@ -181,3 +181,33 @@ export function formatPace(secPerKm: number | undefined, unit: DistanceUnit = 'k
   const secs = adjustedSec % 60
   return `${mins}:${secs.toString().padStart(2, '0')} /${unit}`
 }
+
+/**
+ * Generates a realistic ~1.8 km park loop via accumulateGpsSample for __DEV__ desk testing.
+ */
+export function buildDemoParkLoopGpsState(baseTimestampMs = Date.now()): GpsTrackState {
+  const loopOffsets: Array<[number, number]> = [
+    [0.0, 0.0],
+    [0.0014, 0.0005],
+    [0.0028, 0.0012],
+    [0.0041, 0.0015],
+    [0.0052, 0.0008],
+    [0.0055, -0.0006],
+    [0.0046, -0.0018],
+    [0.0032, -0.0022],
+    [0.0018, -0.0019],
+    [0.0007, -0.001],
+    [0.0001, -0.0002],
+  ]
+
+  let state = INITIAL_GPS_STATE
+  loopOffsets.forEach(([dLat, dLng], idx) => {
+    state = accumulateGpsSample(state, {
+      latitude: 19.027 + dLat,
+      longitude: 72.838 + dLng,
+      accuracyMeters: 8,
+      timestampMs: baseTimestampMs + idx * 60_000,
+    })
+  })
+  return state
+}

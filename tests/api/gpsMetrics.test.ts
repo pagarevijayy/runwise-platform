@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   INITIAL_GPS_STATE,
   accumulateGpsSample,
+  buildDemoParkLoopGpsState,
   computeAvgPaceSecPerKm,
   formatDistance,
   formatPace,
@@ -95,4 +96,10 @@ test('normalizeRouteToSvgPoints projects route points inside SVG bounds', () => 
   assert.ok(svg.pointsAttr.split(' ').length === 3)
   assert.ok(svg.start && svg.start.x >= 10 && svg.start.x <= 190)
   assert.ok(svg.end && svg.end.y >= 10 && svg.end.y <= 90)
+})
+
+test('buildDemoParkLoopGpsState creates a realistic multi-point loop for desk testing', () => {
+  const demo = buildDemoParkLoopGpsState(1_700_000_000_000)
+  assert.ok(demo.totalMeters > 1400 && demo.totalMeters < 2500)
+  assert.equal(demo.routePoints.length, 11)
 })

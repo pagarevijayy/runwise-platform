@@ -6,6 +6,7 @@ import * as Speech from 'expo-speech'
 import {
   INITIAL_GPS_STATE,
   accumulateGpsSample,
+  buildDemoParkLoopGpsState,
   computeAvgPaceSecPerKm,
   formatDistance,
   formatPace,
@@ -76,6 +77,7 @@ export function WorkoutScreen({
   const [gpsEnabled, setGpsEnabled] = useState(false)
   const [gpsNote, setGpsNote] = useState('')
   const [gpsState, setGpsState] = useState<GpsTrackState>(INITIAL_GPS_STATE)
+  const [demoSimulated, setDemoSimulated] = useState(false)
   const [effort, setEffort] = useState<EffortRating | undefined>('just_right')
 
   const lastWarnedStepRef = useRef<number>(-1)
@@ -149,7 +151,7 @@ export function WorkoutScreen({
     let active = true
 
     async function syncGpsWatcher() {
-      if (!gpsEnabled || timerState.status !== 'running') {
+      if (!gpsEnabled || demoSimulated || timerState.status !== 'running') {
         gpsSubRef.current?.remove()
         gpsSubRef.current = null
         return
@@ -188,7 +190,7 @@ export function WorkoutScreen({
       gpsSubRef.current?.remove()
       gpsSubRef.current = null
     }
-  }, [gpsEnabled, timerState.status])
+  }, [gpsEnabled, demoSimulated, timerState.status])
 
   async function toggleGps() {
     setGpsNote('')
@@ -228,10 +230,20 @@ export function WorkoutScreen({
     })
   }
 
+  function handleSimulateGpsRun() {
+    setGpsNote('Simulated ~1.8 km dev park loop')
+    setGpsEnabled(true)
+    setDemoSimulated(true)
+    setGpsState(buildDemoParkLoopGpsState(Date.now()))
+  }
+
   const roundedDistanceMeters =
     gpsState.totalMeters > 0 ? Math.round(gpsState.totalMeters) : undefined
+  const effectiveElapsedSeconds = demoSimulated
+    ? Math.max(timerState.totalElapsedSeconds, 660)
+    : timerState.totalElapsedSeconds
   const avgPaceSecPerKm = roundedDistanceMeters
-    ? computeAvgPaceSecPerKm(roundedDistanceMeters, timerState.totalElapsedSeconds)
+    ? computeAvgPaceSecPerKm(roundedDistanceMeters, effectiveElapsedSeconds)
     : undefined
 
   if (timerState.status === 'completed') {
@@ -308,7 +320,9 @@ export function WorkoutScreen({
             style={[styles.modeChip, gpsEnabled && styles.modeChipActive]}
             onPress={toggleGps}
           >
-            <Text style={styles.modeChipText}>{gpsEnabled ? 'GPS on' : 'GPS off'}</Text>
+            <Text style={styles.modeChipText}>
+              {gpsEnabled ? (demoSimulated ? 'Demo GPS' : 'GPS on') : 'GPS off'}
+            </Text>
           </Pressable>
           <Pressable onPress={() => setVoiceEnabled((v) => !v)}>
             <Text style={styles.backText}>{voiceEnabled ? 'Voice on' : 'Muted'}</Text>
@@ -359,6 +373,11 @@ export function WorkoutScreen({
         <Pressable style={styles.secondaryBtn} onPress={handleNextStep}>
           <Text style={styles.secondaryText}>Next step</Text>
         </Pressable>
+        {__DEV__ && (
+          <Pressable style={styles.devBtn} onPress={handleSimulateGpsRun}>
+            <Text style={styles.devBtnText}>Simulate GPS run (dev)</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   )
@@ -440,6 +459,15 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   secondaryText: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
+  devBtn: {
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+  },
+  devBtnText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textDecorationLine: 'underline',
+  },
   completedCard: {
     marginTop: spacing.xl,
     backgroundColor: colors.surface,

@@ -22,6 +22,7 @@ Guide the user through a walk/run workout with clear next-step cues.
 - Spoken step cues with duration + `"30 seconds left"` warning (`expo-speech`) and haptic (`expo-haptics`) cues on step transitions
 - `Pause` / `Resume` to control timing
 - `Next step` to advance manually
+- `__DEV__`-only `Simulate GPS run (dev)` helper for desk testing of route previews and pace without outdoor movement
 - `Finish` on completion to record progress, effort rating, and optional GPS distance/pace, then return to `Progress`
 
 ## States
