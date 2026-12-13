@@ -66,6 +66,8 @@ export interface ProgressEntry {
   durationMinutes: number
   status: 'completed'
   effort?: EffortRating
+  distanceMeters?: number
+  avgPaceSecPerKm?: number
 }
 
 export type PaymentProviderName = 'razorpay' | 'mock'

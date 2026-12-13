@@ -121,7 +121,9 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
         .maybeSingle(),
       supabase
         .from('progress_logs')
-        .select('id, user_id, workout_id, workout_title, duration_minutes, status, effort, completed_at')
+        .select(
+          'id, user_id, workout_id, workout_title, duration_minutes, status, effort, distance_meters, avg_pace_sec_per_km, completed_at'
+        )
         .eq('user_id', userId)
         .order('completed_at', { ascending: false }),
       supabase
@@ -160,6 +162,9 @@ export async function loadUserAppState(userId: string): Promise<PersistedAppStat
           durationMinutes: row.duration_minutes,
           status: 'completed',
           effort: (row.effort as EffortRating | null) ?? undefined,
+          distanceMeters: typeof row.distance_meters === 'number' ? row.distance_meters : undefined,
+          avgPaceSecPerKm:
+            typeof row.avg_pace_sec_per_km === 'number' ? row.avg_pace_sec_per_km : undefined,
           completedAt: row.completed_at,
         }))
       : cached.progress
@@ -273,6 +278,8 @@ export async function syncProgressToRemote(entry: ProgressEntry): Promise<void> 
     duration_minutes: entry.durationMinutes,
     status: entry.status,
     effort: entry.effort ?? null,
+    distance_meters: entry.distanceMeters ?? null,
+    avg_pace_sec_per_km: entry.avgPaceSecPerKm ?? null,
     completed_at: entry.completedAt,
   })
 }

@@ -83,8 +83,8 @@ RunWise helps beginners and returning runners complete their first 5K with a gui
 - Referrer
 
 ## Model rules
-- Read this spec before editing.
+- Read this spec and `AGENTS.md` before editing.
 - Do not change copy unless the task explicitly says so.
-- Follow design tokens exactly.
-- Ask if a requirement is missing.
-- Add a `CHANGELOG.md` entry after each session.
+- Follow design tokens in `docs/design-tokens.md` exactly.
+- Keep `SPEC.md`, `docs/screens/*.md`, `api/routes.md`, `api/schemas/*.json`, and `CHANGELOG.md` in sync after every change.
+- Clean up completed items from `docs/expansion-plan.md`, `PLAN.md`, `mobile/TODO.md`, and `watch/TODO.md` once executed.

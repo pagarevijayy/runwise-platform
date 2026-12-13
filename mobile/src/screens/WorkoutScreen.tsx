@@ -1,8 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
+import * as Location from 'expo-location'
 import * as Speech from 'expo-speech'
-import type { EffortRating, Workout } from '../../../api/src/types.ts'
+import {
+  INITIAL_GPS_STATE,
+  accumulateGpsSample,
+  computeAvgPaceSecPerKm,
+  formatDistance,
+  formatPace,
+  type GpsTrackState,
+} from '../../../api/src/gpsMetrics.ts'
+import type { DistanceUnit, EffortRating, Workout, WorkoutStep } from '../../../api/src/types.ts'
 import {
   createInitialWorkoutState,
   getCurrentAndNextStep,
@@ -21,10 +30,20 @@ const EFFORT_OPTIONS: Array<{ value: EffortRating; label: string }> = [
   { value: 'hard', label: 'Hard' },
 ]
 
+export interface WorkoutCompletionMetrics {
+  distanceMeters?: number
+  avgPaceSecPerKm?: number
+}
+
 interface Props {
   workout: Workout
   defaultVoiceEnabled?: boolean
-  onComplete: (workout: Workout, effort?: EffortRating) => void
+  distanceUnit?: DistanceUnit
+  onComplete: (
+    workout: Workout,
+    effort?: EffortRating,
+    metrics?: WorkoutCompletionMetrics
+  ) => void
   onExit: () => void
 }
 
@@ -37,6 +56,7 @@ function formatClock(totalSeconds: number): string {
 export function WorkoutScreen({
   workout,
   defaultVoiceEnabled = true,
+  distanceUnit = 'km',
   onComplete,
   onExit,
 }: Props) {
@@ -45,24 +65,35 @@ export function WorkoutScreen({
     return startWorkoutState(createInitialWorkoutState(workout, now), now)
   })
   const [voiceEnabled, setVoiceEnabled] = useState(defaultVoiceEnabled)
+  const [gpsEnabled, setGpsEnabled] = useState(false)
+  const [gpsNote, setGpsNote] = useState('')
+  const [gpsState, setGpsState] = useState<GpsTrackState>(INITIAL_GPS_STATE)
   const [effort, setEffort] = useState<EffortRating | undefined>('just_right')
+
+  const lastWarnedStepRef = useRef<number>(-1)
+  const gpsSubRef = useRef<Location.LocationSubscription | null>(null)
 
   const { current, next } = getCurrentAndNextStep(timerState, workout)
 
-  function announceStep(label: string) {
+  function speakCue(text: string) {
+    if (!voiceEnabled) return
+    Speech.stop()
+    Speech.speak(text, { rate: 0.98 })
+  }
+
+  function announceStep(step: WorkoutStep) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-    if (voiceEnabled) {
-      Speech.stop()
-      Speech.speak(label === 'Easy Run' ? 'Time to run. Easy pace.' : label, {
-        rate: 0.98,
-      })
-    }
+    const unitWord = step.durationMinutes === 1 ? 'minute' : 'minutes'
+    const prefix = step.type === 'run' ? 'Time to run. ' : ''
+    speakCue(`${prefix}${step.label} for ${step.durationMinutes} ${unitWord}.`)
   }
 
   useEffect(() => {
-    if (current) announceStep(current.label)
+    if (current) announceStep(current)
     return () => {
       Speech.stop()
+      gpsSubRef.current?.remove()
+      gpsSubRef.current = null
     }
   }, [])
 
@@ -74,10 +105,22 @@ export function WorkoutScreen({
         const result = syncWorkoutToNow(prev, workout, Date.now())
         if (result.completed && prev.status !== 'completed') {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-          if (voiceEnabled) Speech.speak('Workout complete. Great job.')
+          speakCue('Workout complete. Great job.')
         } else if (result.stepChanged) {
           const nextStepObj = workout.steps[result.state.stepIndex]
-          if (nextStepObj) announceStep(nextStepObj.label)
+          if (nextStepObj) announceStep(nextStepObj)
+        } else {
+          const activeStep = workout.steps[result.state.stepIndex]
+          if (
+            activeStep &&
+            activeStep.durationMinutes >= 2 &&
+            result.state.stepRemainingSeconds <= 30 &&
+            result.state.stepRemainingSeconds > 20 &&
+            lastWarnedStepRef.current !== result.state.stepIndex
+          ) {
+            lastWarnedStepRef.current = result.state.stepIndex
+            speakCue('30 seconds left.')
+          }
         }
         return result.state
       })
@@ -94,6 +137,69 @@ export function WorkoutScreen({
     }
   }, [timerState.status, voiceEnabled, workout])
 
+  useEffect(() => {
+    let active = true
+
+    async function syncGpsWatcher() {
+      if (!gpsEnabled || timerState.status !== 'running') {
+        gpsSubRef.current?.remove()
+        gpsSubRef.current = null
+        return
+      }
+
+      const sub = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 3000,
+          distanceInterval: 5,
+        },
+        (loc) => {
+          if (!active) return
+          setGpsState((prev) =>
+            accumulateGpsSample(prev, {
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+              accuracyMeters: loc.coords.accuracy,
+              timestampMs: loc.timestamp,
+            })
+          )
+        }
+      )
+
+      if (!active) {
+        sub.remove()
+      } else {
+        gpsSubRef.current = sub
+      }
+    }
+
+    syncGpsWatcher().catch(() => {})
+
+    return () => {
+      active = false
+      gpsSubRef.current?.remove()
+      gpsSubRef.current = null
+    }
+  }, [gpsEnabled, timerState.status])
+
+  async function toggleGps() {
+    setGpsNote('')
+    if (gpsEnabled) {
+      setGpsEnabled(false)
+      return
+    }
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync()
+      if (status !== 'granted') {
+        setGpsNote('Location permission denied — continuing in timer mode.')
+        return
+      }
+      setGpsEnabled(true)
+    } catch {
+      setGpsNote('GPS unavailable — continuing in timer mode.')
+    }
+  }
+
   function handlePauseResume() {
     Haptics.selectionAsync().catch(() => {})
     const now = Date.now()
@@ -108,11 +214,17 @@ export function WorkoutScreen({
       const updated = skipToNextStep(prev, workout, Date.now())
       const stepObj = workout.steps[updated.stepIndex]
       if (updated.status !== 'completed' && stepObj) {
-        announceStep(stepObj.label)
+        announceStep(stepObj)
       }
       return updated
     })
   }
+
+  const roundedDistanceMeters =
+    gpsState.totalMeters > 0 ? Math.round(gpsState.totalMeters) : undefined
+  const avgPaceSecPerKm = roundedDistanceMeters
+    ? computeAvgPaceSecPerKm(roundedDistanceMeters, timerState.totalElapsedSeconds)
+    : undefined
 
   if (timerState.status === 'completed') {
     return (
@@ -123,6 +235,21 @@ export function WorkoutScreen({
           <Text style={styles.subtitle}>
             You completed {workout.durationMinutes} minutes. Every run counts.
           </Text>
+
+          {roundedDistanceMeters ? (
+            <View style={styles.metricsRow}>
+              <View style={styles.metricPill}>
+                <Text style={styles.metricValue}>
+                  {formatDistance(roundedDistanceMeters, distanceUnit)}
+                </Text>
+                <Text style={styles.metricLabel}>Distance</Text>
+              </View>
+              <View style={styles.metricPill}>
+                <Text style={styles.metricValue}>{formatPace(avgPaceSecPerKm, distanceUnit)}</Text>
+                <Text style={styles.metricLabel}>Avg pace</Text>
+              </View>
+            </View>
+          ) : null}
 
           <Text style={styles.effortLabel}>How did that feel?</Text>
           <View style={styles.effortRow}>
@@ -140,7 +267,15 @@ export function WorkoutScreen({
             })}
           </View>
 
-          <Pressable style={styles.cta} onPress={() => onComplete(workout, effort)}>
+          <Pressable
+            style={styles.cta}
+            onPress={() =>
+              onComplete(workout, effort, {
+                distanceMeters: roundedDistanceMeters,
+                avgPaceSecPerKm,
+              })
+            }
+          >
             <Text style={styles.ctaText}>Finish</Text>
           </Pressable>
         </View>
@@ -155,10 +290,20 @@ export function WorkoutScreen({
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Today’s run</Text>
-        <Pressable onPress={() => setVoiceEnabled((v) => !v)}>
-          <Text style={styles.backText}>{voiceEnabled ? 'Voice on' : 'Muted'}</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={[styles.modeChip, gpsEnabled && styles.modeChipActive]}
+            onPress={toggleGps}
+          >
+            <Text style={styles.modeChipText}>{gpsEnabled ? 'GPS on' : 'GPS off'}</Text>
+          </Pressable>
+          <Pressable onPress={() => setVoiceEnabled((v) => !v)}>
+            <Text style={styles.backText}>{voiceEnabled ? 'Voice on' : 'Muted'}</Text>
+          </Pressable>
+        </View>
       </View>
+
+      {gpsNote ? <Text style={styles.gpsNote}>{gpsNote}</Text> : null}
 
       <View style={styles.stepCard}>
         <Text style={styles.stepProgress}>
@@ -170,6 +315,21 @@ export function WorkoutScreen({
           {current?.note ?? (current?.type === 'run' ? 'Time to run' : 'Follow the plan.')}
         </Text>
       </View>
+
+      {gpsEnabled && (
+        <View style={styles.metricsRow}>
+          <View style={styles.metricPill}>
+            <Text style={styles.metricValue}>
+              {formatDistance(gpsState.totalMeters, distanceUnit)}
+            </Text>
+            <Text style={styles.metricLabel}>Distance</Text>
+          </View>
+          <View style={styles.metricPill}>
+            <Text style={styles.metricValue}>{formatPace(avgPaceSecPerKm, distanceUnit)}</Text>
+            <Text style={styles.metricLabel}>Avg pace</Text>
+          </View>
+        </View>
+      )}
 
       <View style={styles.nextCard}>
         <Text style={styles.nextLabel}>
@@ -194,8 +354,23 @@ export function WorkoutScreen({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background, padding: spacing.lg, justifyContent: 'space-between' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   backText: { ...typography.caption, color: colors.textMuted },
   headerTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
+  modeChip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.small,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  modeChipActive: {
+    borderColor: colors.textPrimary,
+    backgroundColor: '#F6FBE0',
+  },
+  modeChipText: { ...typography.caption, fontWeight: '600', color: colors.textPrimary },
+  gpsNote: { ...typography.caption, color: colors.warning, textAlign: 'center' },
   stepCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.large,
@@ -214,6 +389,18 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   cueNote: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  metricsRow: { flexDirection: 'row', gap: spacing.sm },
+  metricPill: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  metricValue: { ...typography.h2, color: colors.textPrimary },
+  metricLabel: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
   nextCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

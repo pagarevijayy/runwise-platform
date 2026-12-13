@@ -1,6 +1,7 @@
 import React from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import type { EffortRating, ProgressEntry } from '../../../api/src/types.ts'
+import { formatDistance, formatPace } from '../../../api/src/gpsMetrics.ts'
+import type { DistanceUnit, EffortRating, ProgressEntry } from '../../../api/src/types.ts'
 import { colors, radius, spacing, typography } from '../theme/tokens'
 
 const EFFORT_LABELS: Record<EffortRating, string> = {
@@ -13,10 +14,17 @@ interface Props {
   entries: ProgressEntry[]
   hasEntitlement: boolean
   paymentsEnabled: boolean
+  distanceUnit?: DistanceUnit
 }
 
-export function ProgressScreen({ entries, hasEntitlement, paymentsEnabled }: Props) {
+export function ProgressScreen({
+  entries,
+  hasEntitlement,
+  paymentsEnabled,
+  distanceUnit = 'km',
+}: Props) {
   const totalMinutes = entries.reduce((sum, item) => sum + item.durationMinutes, 0)
+  const totalMeters = entries.reduce((sum, item) => sum + (item.distanceMeters ?? 0), 0)
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -33,6 +41,13 @@ export function ProgressScreen({ entries, hasEntitlement, paymentsEnabled }: Pro
           <Text style={styles.summaryLabel}>Minutes moved</Text>
         </View>
       </View>
+
+      {totalMeters > 0 && (
+        <View style={styles.distanceCard}>
+          <Text style={styles.distanceValue}>{formatDistance(totalMeters, distanceUnit)}</Text>
+          <Text style={styles.summaryLabel}>Outdoor distance tracked</Text>
+        </View>
+      )}
 
       {paymentsEnabled && (
         <View style={styles.statusBanner}>
@@ -53,11 +68,17 @@ export function ProgressScreen({ entries, hasEntitlement, paymentsEnabled }: Pro
         <View style={styles.list}>
           {entries.map((entry) => (
             <View key={entry.id} style={styles.historyRow}>
-              <View>
+              <View style={styles.historyInfo}>
                 <Text style={styles.historyTitle}>{entry.workoutTitle}</Text>
                 <Text style={styles.historyDate}>
                   {new Date(entry.completedAt).toLocaleDateString()}
                   {entry.effort ? ` · ${EFFORT_LABELS[entry.effort]}` : ''}
+                  {entry.distanceMeters
+                    ? ` · ${formatDistance(entry.distanceMeters, distanceUnit)}`
+                    : ''}
+                  {entry.avgPaceSecPerKm
+                    ? ` (${formatPace(entry.avgPaceSecPerKm, distanceUnit)})`
+                    : ''}
                 </Text>
               </View>
               <Text style={styles.historyDuration}>{entry.durationMinutes} min</Text>
@@ -74,7 +95,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   eyebrow: { ...typography.caption, color: colors.textMuted, letterSpacing: 1 },
   title: { ...typography.h1, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.md },
-  summaryRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  summaryRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
   summaryCard: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -85,6 +106,15 @@ const styles = StyleSheet.create({
   },
   summaryNumber: { ...typography.h1, color: colors.textPrimary },
   summaryLabel: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
+  distanceCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  distanceValue: { ...typography.h2, color: colors.success },
   statusBanner: {
     backgroundColor: '#E5F3EC',
     borderRadius: radius.small,
@@ -111,7 +141,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.sm,
   },
+  historyInfo: { flex: 1 },
   historyTitle: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   historyDate: { ...typography.caption, color: colors.textMuted },
   historyDuration: { ...typography.caption, fontWeight: '700', color: colors.success },

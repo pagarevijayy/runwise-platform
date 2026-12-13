@@ -4,7 +4,7 @@
 - `profiles`: user onboarding setup (`running_level`, `goal`, `apple_watch`)
 - `plans`: active training plan metadata (`goal`, `running_level`, `days_per_week`, `start_date`, `current_week`, `weeks_total`)
 - `workout_overrides`: per-workout schedule adjustments (`scheduled` date or `skipped`)
-- `progress_logs`: completed workout entries (`workout_id`, `workout_title`, `duration_minutes`, `effort`, `completed_at`)
+- `progress_logs`: completed workout entries (`workout_id`, `workout_title`, `duration_minutes`, `effort`, `distance_meters`, `avg_pace_sec_per_km`, `completed_at`)
 - `feature_flags`: remote configuration (`payments` toggle, pricing, provider)
 - `payment_orders` & `entitlements`: UPI payment order records and subscription entitlements
 

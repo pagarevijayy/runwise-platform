@@ -1,11 +1,20 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "RunWise",
+    "slug": "runwise",
+    "scheme": "runwise",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RunWise uses your location during outdoor runs to track distance and pace."
+        }
+      ]
+    ],
     "ios": {
       "supportsTablet": true
     },

@@ -6,5 +6,7 @@
   "workoutTitle": "string",
   "durationMinutes": 20,
   "status": "completed",
-  "effort": "easy | just_right | hard (optional)"
+  "effort": "easy | just_right | hard (optional)",
+  "distanceMeters": "integer (optional)",
+  "avgPaceSecPerKm": "integer (optional)"
 }

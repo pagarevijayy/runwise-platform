@@ -11,6 +11,7 @@ import type {
   Workout,
   WorkoutOverride,
 } from '../api/src/types.ts'
+import { trackEvent } from './src/lib/analytics'
 import { getEnvPaymentFlags, resolvePaymentFlags } from './src/lib/paymentsClient'
 import {
   deleteWorkoutOverrideFromRemote,
@@ -31,7 +32,7 @@ import { PaymentsModal } from './src/screens/PaymentsModal'
 import { ProfileScreen } from './src/screens/ProfileScreen'
 import { ProgressScreen } from './src/screens/ProgressScreen'
 import { RescheduleModal } from './src/screens/RescheduleModal'
-import { WorkoutScreen } from './src/screens/WorkoutScreen'
+import { WorkoutScreen, type WorkoutCompletionMetrics } from './src/screens/WorkoutScreen'
 import { colors, spacing, typography } from './src/theme/tokens'
 
 type Tab = 'today' | 'plan' | 'progress'
@@ -69,8 +70,11 @@ export default function App() {
       setAuthChecked(true)
     })
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
+      if (event === 'SIGNED_IN' && nextSession?.user?.id) {
+        trackEvent('auth_completed', nextSession.user.id)
+      }
       if (!nextSession) {
         setAppState(EMPTY_APP_STATE)
         setActiveWorkout(null)
@@ -127,11 +131,21 @@ export default function App() {
   }
 
   async function handleSaveSetup(setup: UserSetup) {
+    const isOnboarding = !appState.setup
     await persist({ ...appState, setup })
     saveUserProfileToRemote(setup).catch(() => {})
+    if (isOnboarding) {
+      trackEvent('onboarding_completed', setup.userId, {
+        goal: setup.goal,
+        running_level: setup.runningLevel,
+        apple_watch: setup.appleWatch,
+        days_per_week: setup.daysPerWeek,
+      })
+    }
   }
 
   function handleStartWorkout(workout: Workout) {
+    const uid = session?.user?.id ?? appState.setup?.userId ?? 'local'
     if (
       isWorkoutPaywalled(
         appState.progress.length,
@@ -141,8 +155,13 @@ export default function App() {
     ) {
       setPendingWorkout(workout)
       setPaywallVisible(true)
+      trackEvent('paywall_viewed', uid, { workout_id: workout.id })
       return
     }
+    trackEvent('workout_started', uid, {
+      workout_id: workout.id,
+      week_number: workout.weekNumber,
+    })
     setActiveWorkout(workout)
   }
 
@@ -177,16 +196,23 @@ export default function App() {
     deleteWorkoutOverrideFromRemote(session?.user?.id ?? appState.setup?.userId ?? 'local', workoutId).catch(() => {})
   }
 
-  async function handleWorkoutCompleted(workout: Workout, effort?: EffortRating) {
+  async function handleWorkoutCompleted(
+    workout: Workout,
+    effort?: EffortRating,
+    metrics?: WorkoutCompletionMetrics
+  ) {
+    const uid = session?.user?.id ?? appState.setup?.userId ?? 'local'
     const entry: ProgressEntry = {
       id: `prog_${Date.now()}`,
-      userId: session?.user?.id ?? appState.setup?.userId ?? 'local',
+      userId: uid,
       completedAt: new Date().toISOString(),
       workoutId: workout.id,
       workoutTitle: workout.title,
       durationMinutes: workout.durationMinutes,
       status: 'completed',
       effort,
+      distanceMeters: metrics?.distanceMeters,
+      avgPaceSecPerKm: metrics?.avgPaceSecPerKm,
     }
     const updated: PersistedAppState = {
       ...appState,
@@ -194,12 +220,21 @@ export default function App() {
     }
     await persist(updated)
     syncProgressToRemote(entry).catch(() => {})
+    trackEvent('workout_completed', uid, {
+      workout_id: workout.id,
+      duration_minutes: workout.durationMinutes,
+      effort,
+      gps_enabled: Boolean(metrics?.distanceMeters),
+      distance_meters: metrics?.distanceMeters,
+    })
     setActiveWorkout(null)
     setTab('progress')
   }
 
   async function handleUnlocked() {
+    const uid = session?.user?.id ?? appState.setup?.userId ?? 'local'
     await persist({ ...appState, hasActiveEntitlement: true })
+    trackEvent('upi_payment_succeeded', uid, { amount_inr: paymentFlags.amountInr })
     setPaywallVisible(false)
     if (pendingWorkout) {
       setActiveWorkout(pendingWorkout)
@@ -253,6 +288,7 @@ export default function App() {
         <WorkoutScreen
           workout={activeWorkout}
           defaultVoiceEnabled={appState.setup.voiceCues}
+          distanceUnit={appState.setup.distanceUnit}
           onComplete={handleWorkoutCompleted}
           onExit={() => setActiveWorkout(null)}
         />
@@ -278,6 +314,7 @@ export default function App() {
                 entries={appState.progress}
                 hasEntitlement={appState.hasActiveEntitlement}
                 paymentsEnabled={paymentFlags.enabled}
+                distanceUnit={appState.setup.distanceUnit}
               />
             ) : (
               <HomeScreen
