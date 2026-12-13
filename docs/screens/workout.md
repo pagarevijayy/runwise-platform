@@ -4,11 +4,11 @@
 Guide the user through a walk/run workout with clear next-step cues.
 
 ## Layout
-- Workout header
-- Current step card
-- Next step preview
-- Pause and resume controls
-- Bottom navigation
+- Workout header (`Back`, `Today's run`, `Voice on / Muted` toggle)
+- Current step card (step progress, step label, `mm:ss` countdown timer, cue note)
+- Next step preview (`Next: <label> (<duration> min)` or `Final step`)
+- `Pause` / `Resume` and `Next step` controls
+- Completion card with `Finish` CTA (full-screen without bottom tab bar during active workout)
 
 ## Copy
 - Title: "Today's run"
@@ -16,9 +16,10 @@ Guide the user through a walk/run workout with clear next-step cues.
 - CTA: "Time to run"
 
 ## Interactions
-- Tap to acknowledge next step
-- Pause to stop timing
-- Resume to continue
+- Automatic voice (`expo-speech`) and haptic (`expo-haptics`) cues on step transitions
+- `Pause` / `Resume` to control timing
+- `Next step` to advance manually
+- `Finish` on completion to record progress and return to `Progress`
 
 ## States
 - idle

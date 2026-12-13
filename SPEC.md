@@ -41,7 +41,10 @@ RunWise helps beginners and returning runners complete their first 5K with a gui
 - text-primary: #17221D
 - text-muted: #66706B
 - accent: #D9FB41
+- accent-tint: #F6FBE0
 - success: #2E7D5B
+- success-tint: #E5F3EC
+- border: #E8E4DC
 - radius-small: 10px
 - radius-medium: 16px
 - radius-large: 24px
@@ -59,11 +62,12 @@ RunWise helps beginners and returning runners complete their first 5K with a gui
 - caption: 13px / 1.4 / 500
 
 ## App flow
-1. Onboarding
-2. Home / plan overview
-3. Workout detail
-4. Live workout
+1. Auth (Sign in / Create account / Email OTP)
+2. Onboarding (Starting level, Goal, Apple Watch)
+3. Home (`Today` run & `Plan` 8-week overview)
+4. Live workout (Audio & haptic step cues)
 5. Progress summary
+6. Plug-and-play UPI upgrade modal (when `payments` flag is enabled)
 
 ## Early access data
 - Name

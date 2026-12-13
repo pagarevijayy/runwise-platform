@@ -5,9 +5,10 @@ Collect the user's starting point and goal.
 
 ## Layout
 - Welcome message
-- Starting point selector
-- Goal selector
-- Continue button
+- Starting point selector (`Can't run yet`, `Under 2K`, `2–5K`, `5K+`)
+- Goal selector (`First 5K`, `Run 5K without stopping`)
+- Apple Watch selector (`Phone only`, `Yes, Apple Watch`)
+- Continue button (`Get started`)
 
 ## Copy
 - Title: "Welcome to RunWise"

@@ -1,16 +1,16 @@
 # RunWise
 
-Template repo for a spec-driven React Native MVP with an Apple Watch companion.
+Spec-driven Expo (React Native + TypeScript) running coach app with a SwiftUI Apple Watch companion, Supabase backend, and feature-flagged UPI payments.
 
 ## Layout
 - `SPEC.md` - product and implementation rules
 - `PLAN.md` - delivery roadmap
 - `CHANGELOG.md` - session log
 - `docs/` - design tokens, copy, architecture, API notes, screen specs
-- `mobile/` - React Native phone app
-- `watch/` - watchOS companion app
-- `api/` - API contract and schemas
-- `tests/` - test suites
+- `mobile/` - Expo TypeScript phone app (iOS & Android)
+- `watch/` - SwiftUI watchOS companion app
+- `api/` - shared domain engine (`src/`), API contract (`schemas/`), Supabase migrations & Edge Functions
+- `tests/` - deterministic test suites (`node --test`)
 
 ## Product summary
 - RunWise helps beginners and returning runners complete their first 5K with a guided plan.

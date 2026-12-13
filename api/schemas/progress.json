@@ -1,7 +1,9 @@
 {
+  "id": "string",
   "userId": "string",
   "completedAt": "ISO-8601",
   "workoutId": "string",
+  "workoutTitle": "string",
   "durationMinutes": 20,
   "status": "completed"
 }

@@ -1,12 +1,17 @@
 {
   "id": "string",
   "planId": "string",
+  "weekNumber": 1,
+  "workoutNumber": 1,
   "title": "string",
   "durationMinutes": 20,
   "steps": [
     {
+      "id": "string",
       "type": "walk | run | recover",
-      "durationMinutes": 5
+      "label": "string",
+      "durationMinutes": 5,
+      "note": "string (optional)"
     }
   ]
 }

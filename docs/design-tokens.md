@@ -6,9 +6,12 @@
 - text-primary: #17221D
 - text-muted: #66706B
 - accent: #D9FB41
+- accent-tint: #F6FBE0
 - success: #2E7D5B
+- success-tint: #E5F3EC
 - warning: #C77700
 - danger: #B23A3A
+- border: #E8E4DC
 
 ## Spacing
 - xs: 4px

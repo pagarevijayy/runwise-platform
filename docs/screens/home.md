@@ -1,16 +1,15 @@
 # Screen: Home
 
 ## Purpose
-Show the user's next workout and plan progress.
+Show the user's next workout (`Today` tab) and full 8-week schedule (`Plan` tab).
 
 ## Layout
-- Greeting
-- Next workout card
-- Weekly progress
-- Navigation
+- `Today` mode: `Today's run` card with week/workout badge, duration, step preview, `Start workout` CTA, and weekly progress summary card
+- `Plan` mode: All 8 weeks (3 workouts/week) with completion badges and direct tap-to-start
+- Bottom tab navigation (`Today` | `Plan` | `Progress`)
 
 ## Copy
-- Title: "Your plan"
+- Eyebrow / Title: "YOUR PLAN" / "Today's run" (`Today`), "Your plan" (`Plan`)
 - CTA: "Start workout"
 
 ## States

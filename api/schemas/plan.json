@@ -2,7 +2,9 @@
   "id": "string",
   "userId": "string",
   "goal": "5K",
+  "runningLevel": "cant_run | under_2k | 2_5k | 5k_plus",
   "status": "active | completed | paused",
   "currentWeek": 1,
-  "weeksTotal": 8
+  "weeksTotal": 8,
+  "workouts": []
 }

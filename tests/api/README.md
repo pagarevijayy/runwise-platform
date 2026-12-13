@@ -1,3 +1,12 @@
 # API Tests
 
-Add schema and contract tests here.
+Deterministic Node unit tests for `api/src/` (plan generation, workout state machine, and plug-and-play UPI payments).
+
+Run from `runwise-platform/`:
+```bash
+node --test tests/api/*.test.ts
+```
+
+## Suites
+- `planAndPayments.test.ts` — 8-week plan calibration, next-workout selection, feature-flagged paywall rules, and `MockUpiAdapter`
+- `workoutStateMachine.test.ts` — interval transitions, pause/resume, manual step skip, and completion
